@@ -42,12 +42,7 @@ var openProvider = func(ctx context.Context, cfg *config.Config, allowPrompt boo
 			cleanup()
 			return nil, nil, errors.New("vault ist gesperrt — `bwenv unlock` ausführen")
 		}
-		pw, err := readPassword("Master-Passwort: ")
-		if err != nil {
-			cleanup()
-			return nil, nil, err
-		}
-		if err := c.Unlock(ctx, pw); err != nil {
+		if _, err := unlockInteractive(ctx, c); err != nil {
 			cleanup()
 			return nil, nil, err
 		}
@@ -56,6 +51,31 @@ var openProvider = func(ctx context.Context, cfg *config.Config, allowPrompt boo
 		return nil, nil, errors.New("nicht eingeloggt — zuerst `bw login` (ggf. `bw config server <url>`) ausführen")
 	}
 	return c, cleanup, nil
+}
+
+// unlocker ist alles, was sich per Master-Passwort entsperren lässt
+// (Agent-Client oder direkter bw-serve-Client).
+type unlocker interface {
+	Unlock(ctx context.Context, password string) error
+}
+
+// unlockInteractive entsperrt u: Touch ID bevorzugt, wenn eingerichtet;
+// jeder Fehler dabei fällt sauber auf den Passwort-Prompt zurück.
+func unlockInteractive(ctx context.Context, u unlocker) (viaTouchID bool, err error) {
+	store := newCredStore()
+	if store.Available() && store.Enrolled() {
+		if pw, err := store.Retrieve("bwenv entsperren"); err == nil {
+			if err := u.Unlock(ctx, pw); err == nil {
+				return true, nil
+			}
+		}
+	}
+
+	pw, err := readPassword("Master-Passwort: ")
+	if err != nil {
+		return false, err
+	}
+	return false, u.Unlock(ctx, pw)
 }
 
 // readPassword liest das Master-Passwort ohne Echo vom Terminal.
@@ -116,11 +136,7 @@ func resolveEntries(ctx context.Context, cfg *config.Config, entries []config.Se
 			if !allowPrompt {
 				return nil, errors.New("vault ist gesperrt — `bwenv unlock` ausführen")
 			}
-			pw, err := readPassword("Master-Passwort: ")
-			if err != nil {
-				return nil, err
-			}
-			if err := c.Unlock(ctx, pw); err != nil {
+			if _, err := unlockInteractive(ctx, c); err != nil {
 				return nil, err
 			}
 		}

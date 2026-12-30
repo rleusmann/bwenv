@@ -16,6 +16,11 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// Als Fake-`bw serve` laufen, wenn wir als Subprozess gestartet wurden.
+	if os.Getenv("BWENV_FAKE_BW") == "1" {
+		runFakeBw()
+		return
+	}
 	// Tests dürfen nie den echten Keychain-Store treffen (würde bei
 	// enrolltem Credential echte Touch-ID-Prompts auslösen).
 	newCredStore = func() credstore.Store { return &mockStore{} }
