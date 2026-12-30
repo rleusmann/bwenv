@@ -207,24 +207,13 @@ func newUnlockCmdImpl() *cobra.Command {
 				return nil
 			}
 
-			// Touch ID bevorzugen, wenn eingerichtet; jeder Fehler fällt
-			// sauber auf den Passwort-Prompt zurück.
-			store := newCredStore()
-			if store.Available() && store.Enrolled() {
-				if pw, err := store.Retrieve("bwenv entsperren"); err == nil {
-					if err := c.Unlock(ctx, pw); err == nil {
-						cmd.Println("entsperrt (Touch ID)")
-						return nil
-					}
-				}
-			}
-
-			pw, err := readPassword("Master-Passwort: ")
+			viaTouchID, err := unlockInteractive(ctx, c)
 			if err != nil {
 				return err
 			}
-			if err := c.Unlock(ctx, pw); err != nil {
-				return err
+			if viaTouchID {
+				cmd.Println("entsperrt (Touch ID)")
+				return nil
 			}
 			cmd.Println("entsperrt")
 			return nil

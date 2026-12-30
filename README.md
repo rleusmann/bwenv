@@ -90,7 +90,8 @@ global:
 - **Hardening:** Master-Passwort nur per No-Echo-Prompt, `RLIMIT_CORE=0`, Redaction bekannter
   Secret-Werte in Fehlermeldungen.
 - **Touch ID (opt-in, macOS):** `bwenv unlock --enroll-touchid` verifiziert das Master-Passwort
-  gegen den Vault und legt es in der Keychain ab; jeder Unlock verlangt danach eine frische
+  gegen den Vault und legt es in der Keychain ab; jeder Unlock (auch implizit durch `run`,
+  `show` oder `export`) verlangt danach eine frische
   biometrische Prüfung (LocalAuthentication), mit Passwort-Prompt als Fallback. Default bleibt
   RAM-only. *Hinweis:* Secure-Enclave-gated Keychain-Items bräuchten ein signiertes Binary —
   unsignierte Builds nutzen das Login-Keychain-Item plus In-Prozess-Biometrie-Gate
