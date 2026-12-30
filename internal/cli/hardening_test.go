@@ -11,14 +11,14 @@ import (
 func TestCoreDumpsDisabledForSecretCommands(t *testing.T) {
 	inProjectDir(t, testYAML)
 	withFakeProvider(t, &fakeProv{values: map[string]string{
-		"app/password": "geheim",
+		"app/password": "topsecret",
 		"app/username": "user1",
 	}}, nil)
 
-	// macOS default ist bereits 0 — hochsetzen, damit der Test beweist,
-	// dass bwenv selbst das Limit senkt.
+	// The macOS default is already 0 — raise it so the test proves
+	// that bwenv itself lowers the limit.
 	if err := syscall.Setrlimit(syscall.RLIMIT_CORE, &syscall.Rlimit{Cur: 1 << 20, Max: 1 << 20}); err != nil {
-		t.Skipf("Setrlimit nicht möglich: %v", err)
+		t.Skipf("Setrlimit not possible: %v", err)
 	}
 
 	_, _, code := execute("show")
@@ -31,12 +31,12 @@ func TestCoreDumpsDisabledForSecretCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	if lim.Cur != 0 {
-		t.Errorf("RLIMIT_CORE.Cur = %d, want 0 (keine Core-Dumps mit Secrets im Speicher)", lim.Cur)
+		t.Errorf("RLIMIT_CORE.Cur = %d, want 0 (no core dumps with secrets in memory)", lim.Cur)
 	}
 }
 
 func TestConfigServerCallsBw(t *testing.T) {
-	// Fake-bw ins PATH legen, das seine Argumente protokolliert.
+	// Put a fake bw on the PATH that logs its arguments.
 	dir := t.TempDir()
 	logFile := filepath.Join(dir, "args.log")
 	script := "#!/bin/sh\necho \"$@\" > " + logFile + "\n"
@@ -51,9 +51,9 @@ func TestConfigServerCallsBw(t *testing.T) {
 	}
 	logged, err := os.ReadFile(logFile)
 	if err != nil {
-		t.Fatalf("bw wurde nicht aufgerufen: %v", err)
+		t.Fatalf("bw was not called: %v", err)
 	}
 	if strings.TrimSpace(string(logged)) != "config server https://vault.example.com" {
-		t.Errorf("bw-Aufruf = %q", logged)
+		t.Errorf("bw call = %q", logged)
 	}
 }

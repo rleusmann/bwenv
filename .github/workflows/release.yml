@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   goreleaser:
-    # macOS-Runner, damit die darwin-Builds mit cgo (Touch ID) entstehen;
-    # Linux wird von dort statisch cross-kompiliert.
+    # macOS runner, so the darwin builds are made with cgo (Touch ID);
+    # Linux is statically cross-compiled from there.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,9 +22,9 @@ jobs:
           go-version: stable
       - name: Tests
         run: go test ./...
-      # Kurzlebiges Installations-Token der GitHub App (statt PAT),
-      # nur für das Tap-Repo gescoped.
-      - name: App-Token für homebrew-tap erzeugen
+      # Short-lived installation token of the GitHub App (instead of a PAT),
+      # scoped to the tap repo only.
+      - name: Create app token for homebrew-tap
         id: tap-token
         uses: actions/create-github-app-token@v3
         with:

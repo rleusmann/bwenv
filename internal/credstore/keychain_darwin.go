@@ -27,10 +27,10 @@ const (
 	kcAccount = "master-password"
 )
 
-// darwinStore nutzt LocalAuthentication (Touch-ID-Gate) + Login-Keychain.
+// darwinStore uses LocalAuthentication (Touch ID gate) + the login keychain.
 type darwinStore struct{}
 
-// New liefert den plattformspezifischen Store.
+// New returns the platform-specific store.
 func New() Store { return darwinStore{} }
 
 func (darwinStore) Available() bool {
@@ -44,7 +44,7 @@ func (darwinStore) Enrolled() bool {
 }
 
 func (darwinStore) Enroll(secret string) error {
-	if rc := biometryCheck("Touch-ID-Unlock für bwenv einrichten"); rc != nil {
+	if rc := biometryCheck("set up Touch ID unlock for bwenv"); rc != nil {
 		return rc
 	}
 	service, account := cStrings()
@@ -52,7 +52,7 @@ func (darwinStore) Enroll(secret string) error {
 	data := []byte(secret)
 	st := C.bwenv_keychain_set(service, account, (*C.uint8_t)(unsafe.Pointer(&data[0])), C.size_t(len(data)))
 	if st != 0 {
-		return fmt.Errorf("keychain-Fehler (OSStatus %d)", int(st))
+		return fmt.Errorf("keychain error (OSStatus %d)", int(st))
 	}
 	return nil
 }
@@ -70,7 +70,7 @@ func (darwinStore) Retrieve(reason string) (string, error) {
 	var outlen C.size_t
 	st := C.bwenv_keychain_get(service, account, &out, &outlen)
 	if st != 0 {
-		return "", fmt.Errorf("keychain-Fehler (OSStatus %d)", int(st))
+		return "", fmt.Errorf("keychain error (OSStatus %d)", int(st))
 	}
 	defer C.free(unsafe.Pointer(out))
 	return C.GoStringN((*C.char)(unsafe.Pointer(out)), C.int(outlen)), nil
@@ -80,7 +80,7 @@ func (darwinStore) Erase() error {
 	service, account := cStrings()
 	defer freeStrings(service, account)
 	if st := C.bwenv_keychain_delete(service, account); st != 0 {
-		return fmt.Errorf("keychain-Fehler (OSStatus %d)", int(st))
+		return fmt.Errorf("keychain error (OSStatus %d)", int(st))
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func biometryCheck(reason string) error {
 	case -1:
 		return ErrUnavailable
 	default:
-		return errors.New("Touch-ID-Prüfung abgebrochen oder fehlgeschlagen")
+		return errors.New("biometric check (Touch ID) cancelled or failed")
 	}
 }
 

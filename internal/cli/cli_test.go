@@ -16,19 +16,19 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// Als Fake-`bw serve` laufen, wenn wir als Subprozess gestartet wurden.
+	// Act as a fake `bw serve` when started as a subprocess.
 	if os.Getenv("BWENV_FAKE_BW") == "1" {
 		runFakeBw()
 		return
 	}
-	// Tests dürfen nie den echten Keychain-Store treffen (würde bei
-	// enrolltem Credential echte Touch-ID-Prompts auslösen).
+	// Tests must never touch the real keychain store (with an enrolled
+	// credential that would trigger real Touch ID prompts).
 	newCredStore = func() credstore.Store { return &mockStore{} }
 	os.Exit(m.Run())
 }
 
 type fakeProv struct {
-	values map[string]string // "<item>/<field>" → Wert
+	values map[string]string // "<item>/<field>" → value
 }
 
 func (f *fakeProv) Fetch(_ context.Context, refs []provider.SecretRef) (map[string]provider.Secret, error) {
@@ -40,7 +40,7 @@ func (f *fakeProv) Fetch(_ context.Context, refs []provider.SecretRef) (map[stri
 		}
 		val, ok := f.values[item+"/"+ref.Field]
 		if !ok {
-			return nil, fmt.Errorf("nicht gefunden: %s/%s", item, ref.Field)
+			return nil, fmt.Errorf("not found: %s/%s", item, ref.Field)
 		}
 		out[ref.Env] = provider.Secret{Value: val}
 	}
@@ -51,7 +51,7 @@ func (f *fakeProv) HealthCheck(context.Context) error { return nil }
 
 func (f *fakeProv) Sync(context.Context) error { return nil }
 
-// withFakeProvider ersetzt die Provider-Factory für die Dauer des Tests.
+// withFakeProvider replaces the provider factory for the duration of the test.
 func withFakeProvider(t *testing.T, p provider.Provider, err error) {
 	t.Helper()
 	orig := openProvider
@@ -64,9 +64,9 @@ func withFakeProvider(t *testing.T, p provider.Provider, err error) {
 	t.Cleanup(func() { openProvider = orig })
 }
 
-// inProjectDir legt eine bwenv.yaml in ein Temp-Verzeichnis und wechselt hinein.
-// Der Agent-Socket zeigt dabei auf einen toten Pfad, damit Tests nie einen
-// echten Agent des Users treffen.
+// inProjectDir puts a bwenv.yaml into a temp directory and changes into it.
+// The agent socket points to a dead path, so tests never hit a real
+// agent of the user.
 func inProjectDir(t *testing.T, yaml string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -74,13 +74,13 @@ func inProjectDir(t *testing.T, yaml string) {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
-	t.Setenv("BWENV_AGENT_SOCKET", filepath.Join(dir, "kein-agent.sock"))
-	// Isolierter Trust-Store; das Projektverzeichnis ist per Default erlaubt.
+	t.Setenv("BWENV_AGENT_SOCKET", filepath.Join(dir, "no-agent.sock"))
+	// Isolated trust store; the project directory is allowed by default.
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, ".xdg"))
 	if err := trust.Allow(dir); err != nil {
 		t.Fatal(err)
 	}
-	// Kein geerbter Hook-Zustand aus der Umgebung des Test-Runners.
+	// No hook state inherited from the test runner's environment.
 	t.Setenv("BWENV_HOOK_DIR", "")
 	t.Setenv("BWENV_HOOK_VARS", "")
 	t.Setenv("BWENV_HOOK_GLOBAL", "")
@@ -110,7 +110,7 @@ func execute(args ...string) (stdout, stderr string, code int) {
 func TestExportPrintsExports(t *testing.T) {
 	inProjectDir(t, testYAML)
 	withFakeProvider(t, &fakeProv{values: map[string]string{
-		"app/password": "geheim",
+		"app/password": "topsecret",
 		"app/username": "user1",
 	}}, nil)
 
@@ -118,7 +118,7 @@ func TestExportPrintsExports(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, out=%q", code, out)
 	}
-	want := "export BAR='user1'\nexport FOO='geheim'\n"
+	want := "export BAR='user1'\nexport FOO='topsecret'\n"
 	if out != want {
 		t.Errorf("out = %q, want %q", out, want)
 	}
@@ -130,19 +130,19 @@ func TestExportSilentFailsafeOnProviderError(t *testing.T) {
 
 	out, _, code := execute("export", "--silent")
 	if code != 0 {
-		t.Fatalf("Failsafe verletzt: exit = %d (muss 0 sein)", code)
+		t.Fatalf("failsafe violated: exit = %d (must be 0)", code)
 	}
 	if out != "" {
-		t.Errorf("Failsafe verletzt: Ausgabe %q (muss leer sein)", out)
+		t.Errorf("failsafe violated: output %q (must be empty)", out)
 	}
 }
 
 func TestExportSilentFailsafeWithoutConfig(t *testing.T) {
-	t.Chdir(t.TempDir()) // keine bwenv.yaml
+	t.Chdir(t.TempDir()) // no bwenv.yaml
 
 	out, _, code := execute("export", "--silent")
 	if code != 0 || out != "" {
-		t.Fatalf("Failsafe verletzt: exit=%d out=%q", code, out)
+		t.Fatalf("failsafe violated: exit=%d out=%q", code, out)
 	}
 }
 
@@ -152,17 +152,17 @@ func TestExportLoudErrorWithoutSilent(t *testing.T) {
 
 	_, stderr, code := execute("export")
 	if code == 0 {
-		t.Fatal("ohne --silent muss ein Fehler gemeldet werden")
+		t.Fatal("without --silent an error must be reported")
 	}
 	if stderr == "" {
-		t.Error("Fehlermeldung auf stderr erwartet")
+		t.Error("expected error message on stderr")
 	}
 }
 
 func TestShowMasksValues(t *testing.T) {
 	inProjectDir(t, testYAML)
 	withFakeProvider(t, &fakeProv{values: map[string]string{
-		"app/password": "geheim",
+		"app/password": "topsecret",
 		"app/username": "user1",
 	}}, nil)
 
@@ -170,18 +170,18 @@ func TestShowMasksValues(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
-	if bytes.Contains([]byte(out), []byte("geheim")) || bytes.Contains([]byte(out), []byte("user1")) {
-		t.Fatalf("show enthält Klartext: %q", out)
+	if bytes.Contains([]byte(out), []byte("topsecret")) || bytes.Contains([]byte(out), []byte("user1")) {
+		t.Fatalf("show contains plaintext: %q", out)
 	}
 	if !bytes.Contains([]byte(out), []byte("FOO")) || !bytes.Contains([]byte(out), []byte("BAR")) {
-		t.Errorf("show enthält Namen nicht: %q", out)
+		t.Errorf("show does not contain names: %q", out)
 	}
 }
 
 func TestRunInjectsEnvAndPassesExitCode(t *testing.T) {
 	inProjectDir(t, testYAML)
 	withFakeProvider(t, &fakeProv{values: map[string]string{
-		"app/password": "geheim",
+		"app/password": "topsecret",
 		"app/username": "user1",
 	}}, nil)
 
@@ -189,13 +189,13 @@ func TestRunInjectsEnvAndPassesExitCode(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
-	if out != "geheim" {
-		t.Errorf("Kind sah FOO=%q, want geheim", out)
+	if out != "topsecret" {
+		t.Errorf("child saw FOO=%q, want topsecret", out)
 	}
 
 	_, _, code = execute("run", "--", "sh", "-c", "exit 5")
 	if code != 5 {
-		t.Errorf("Exit-Code nicht durchgereicht: %d, want 5", code)
+		t.Errorf("exit code not passed through: %d, want 5", code)
 	}
 }
 
@@ -210,15 +210,15 @@ secrets:
     item: "missing"
     field: password
 `)
-	withFakeProvider(t, &fakeProv{values: map[string]string{ //nolint:gosec // G101: Test-Fixture, kein echtes Credential
+	withFakeProvider(t, &fakeProv{values: map[string]string{ //nolint:gosec // G101: test fixture, not a real credential
 		"app/password": "super-geheimer-wert",
 	}}, nil)
 
 	_, stderr, code := execute("show")
 	if code == 0 {
-		t.Fatal("Fehler erwartet (Item fehlt)")
+		t.Fatal("expected error (item is missing)")
 	}
 	if bytes.Contains([]byte(stderr), []byte("super-geheimer-wert")) {
-		t.Fatalf("stderr enthält Klartext-Secret: %q", stderr)
+		t.Fatalf("stderr contains plaintext secret: %q", stderr)
 	}
 }

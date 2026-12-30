@@ -56,7 +56,7 @@ func TestLoadValidConfig(t *testing.T) {
 		t.Errorf("Provider.Server = %q", cfg.Provider.Server)
 	}
 	if cfg.Provider.Email != "robert@example.com" {
-		t.Errorf("Email nicht expandiert: %q", cfg.Provider.Email)
+		t.Errorf("email not expanded: %q", cfg.Provider.Email)
 	}
 
 	if len(cfg.Secrets) != 3 {
@@ -81,18 +81,18 @@ func TestLoadValidConfig(t *testing.T) {
 }
 
 func TestLoadRejectsUnsetEnvVar(t *testing.T) {
-	// BWENV_TEST_EMAIL absichtlich nicht gesetzt.
+	// BWENV_TEST_EMAIL deliberately not set.
 	_ = os.Unsetenv("BWENV_TEST_EMAIL")
 	_, err := Load(writeConfig(t, validYAML))
 	if err == nil || !strings.Contains(err.Error(), "BWENV_TEST_EMAIL") {
-		t.Fatalf("Fehler mit Var-Namen erwartet, bekam: %v", err)
+		t.Fatalf("expected error with variable name, got: %v", err)
 	}
 }
 
 func TestLoadRejectsUnsupportedVersion(t *testing.T) {
 	_, err := Load(writeConfig(t, "version: 99\nsecrets: []\n"))
 	if err == nil {
-		t.Fatal("Fehler für version 99 erwartet")
+		t.Fatal("expected error for version 99")
 	}
 }
 
@@ -104,7 +104,7 @@ secrets:
     field: password
 `))
 	if err == nil {
-		t.Fatal("Fehler für Secret ohne env erwartet")
+		t.Fatal("expected error for secret without env")
 	}
 }
 
@@ -116,7 +116,7 @@ secrets:
     field: password
 `))
 	if err == nil {
-		t.Fatal("Fehler für Secret ohne item/item_id/from erwartet")
+		t.Fatal("expected error for secret without item/item_id/from")
 	}
 }
 
@@ -131,7 +131,7 @@ secrets:
       folder: "f"
 `))
 	if err == nil {
-		t.Fatal("Fehler für Eintrag mit item UND from erwartet")
+		t.Fatal("expected error for entry with item AND from")
 	}
 }
 
@@ -144,14 +144,14 @@ secrets:
     field: password
 `))
 	if err == nil {
-		t.Fatal("Fehler für unbekannten Schlüssel 'itme' erwartet")
+		t.Fatal("expected error for unknown key 'itme'")
 	}
 }
 
 func TestLoadMissingFileError(t *testing.T) {
 	_, err := Load("/nicht/vorhanden/bwenv.yaml")
 	if err == nil {
-		t.Fatal("Fehler für fehlende Datei erwartet")
+		t.Fatal("expected error for missing file")
 	}
 }
 
@@ -170,7 +170,7 @@ func TestFindSearchesUpward(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
-	// macOS: /var → /private/var, deshalb über EvalSymlinks vergleichen.
+	// macOS: /var → /private/var, so compare via EvalSymlinks.
 	wantPath, _ := filepath.EvalSymlinks(cfgPath)
 	gotPath, _ := filepath.EvalSymlinks(found)
 	if gotPath != wantPath {
@@ -182,6 +182,6 @@ func TestFindNotFound(t *testing.T) {
 	dir := t.TempDir()
 	_, err := Find(dir)
 	if err == nil {
-		t.Fatal("Fehler erwartet, wenn keine bwenv.yaml existiert")
+		t.Fatal("expected error when no bwenv.yaml exists")
 	}
 }

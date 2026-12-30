@@ -1,6 +1,6 @@
-// Package trust verwaltet die Allowlist der Verzeichnisse, die per
-// Shell-Hook automatisch Secrets laden dürfen (direnv-Stil: eine Datei
-// pro Pfad, benannt nach dem Pfad-Hash).
+// Package trust manages the allowlist of directories that may load
+// secrets automatically via the shell hook (direnv style: one file per
+// path, named after the path hash).
 package trust
 
 import (
@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 )
 
-// storeDir liefert das Allowlist-Verzeichnis (~/.config/bwenv/allow,
-// respektiert $XDG_CONFIG_HOME).
+// storeDir returns the allowlist directory (~/.config/bwenv/allow,
+// respects $XDG_CONFIG_HOME).
 func storeDir() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		return filepath.Join(xdg, "bwenv", "allow"), nil
@@ -23,8 +23,8 @@ func storeDir() (string, error) {
 	return filepath.Join(home, ".config", "bwenv", "allow"), nil
 }
 
-// normalize löst Symlinks auf und macht den Pfad absolut, damit alle
-// Schreibweisen desselben Verzeichnisses denselben Eintrag ergeben.
+// normalize resolves symlinks and makes the path absolute, so that all
+// spellings of the same directory yield the same entry.
 func normalize(dir string) (string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -32,8 +32,8 @@ func normalize(dir string) (string, error) {
 	}
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		// Verzeichnis existiert (noch) nicht — absoluter Pfad genügt.
-		return abs, nil //nolint:nilerr // bewusster Fallback
+		// Directory does not exist (yet) — the absolute path is enough.
+		return abs, nil //nolint:nilerr // deliberate fallback
 	}
 	return resolved, nil
 }
@@ -51,7 +51,7 @@ func entryPath(dir string) (string, string, error) {
 	return filepath.Join(store, hex.EncodeToString(sum[:])), norm, nil
 }
 
-// Allow erlaubt dir für den Auto-Load.
+// Allow permits auto-load for dir.
 func Allow(dir string) error {
 	entry, norm, err := entryPath(dir)
 	if err != nil {
@@ -63,7 +63,7 @@ func Allow(dir string) error {
 	return os.WriteFile(entry, []byte(norm+"\n"), 0o600)
 }
 
-// Deny entfernt dir aus der Allowlist (kein Fehler, wenn nicht vorhanden).
+// Deny removes dir from the allowlist (no error if absent).
 func Deny(dir string) error {
 	entry, _, err := entryPath(dir)
 	if err != nil {
@@ -76,7 +76,7 @@ func Deny(dir string) error {
 	return err
 }
 
-// IsAllowed meldet, ob dir für den Auto-Load freigegeben ist.
+// IsAllowed reports whether dir is allowed for auto-load.
 func IsAllowed(dir string) (bool, error) {
 	entry, _, err := entryPath(dir)
 	if err != nil {

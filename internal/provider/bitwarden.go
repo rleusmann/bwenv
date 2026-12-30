@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Client spricht die REST-API eines laufenden `bw serve`-Prozesses.
+// Client speaks the REST API of a running `bw serve` process.
 type Client struct {
 	baseURL string
 	http    *http.Client
@@ -19,7 +19,7 @@ type Client struct {
 
 var _ Provider = (*Client)(nil)
 
-// NewClient erzeugt einen Client für die `bw serve`-API unter baseURL.
+// NewClient creates a client for the `bw serve` API at baseURL.
 func NewClient(baseURL string) *Client {
 	return &Client{
 		baseURL: baseURL,
@@ -27,7 +27,7 @@ func NewClient(baseURL string) *Client {
 	}
 }
 
-// apiResponse ist der generische Antwort-Umschlag von `bw serve`.
+// apiResponse is the generic response envelope of `bw serve`.
 type apiResponse struct {
 	Success bool            `json:"success"`
 	Message string          `json:"message"`
@@ -74,7 +74,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 
 	var envelope apiResponse
 	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		return fmt.Errorf("ungültige Antwort von bw serve: %w", err)
+		return fmt.Errorf("invalid response from bw serve: %w", err)
 	}
 	if !envelope.Success {
 		msg := envelope.Message
@@ -85,13 +85,13 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	if out != nil {
 		if err := json.Unmarshal(envelope.Data, out); err != nil {
-			return fmt.Errorf("ungültige Daten von bw serve: %w", err)
+			return fmt.Errorf("invalid data from bw serve: %w", err)
 		}
 	}
 	return nil
 }
 
-// Status liefert den Sperr-Zustand des Vaults.
+// Status returns the lock state of the vault.
 func (c *Client) Status(ctx context.Context) (VaultStatus, error) {
 	var data struct {
 		Template struct {
@@ -104,33 +104,33 @@ func (c *Client) Status(ctx context.Context) (VaultStatus, error) {
 	return VaultStatus(data.Template.Status), nil
 }
 
-// Unlock entsperrt den Vault mit dem Master-Passwort.
+// Unlock unlocks the vault with the master password.
 func (c *Client) Unlock(ctx context.Context, password string) error {
 	body := map[string]string{"password": password}
 	return c.do(ctx, http.MethodPost, "/unlock", body, nil)
 }
 
-// Lock sperrt den Vault.
+// Lock locks the vault.
 func (c *Client) Lock(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/lock", nil, nil)
 }
 
-// Sync holt den aktuellen Vault-Stand vom Server (POST /sync).
+// Sync fetches the current vault state from the server (POST /sync).
 func (c *Client) Sync(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/sync", nil, nil)
 }
 
-// HealthCheck prüft, ob bw serve erreichbar ist.
+// HealthCheck checks whether bw serve is reachable.
 func (c *Client) HealthCheck(ctx context.Context) error {
 	_, err := c.Status(ctx)
 	return err
 }
 
-// Fetch löst alle refs auf. Items werden per Name (exakter Treffer aus der
-// Suche) oder ID geholt; pro Item wird das angeforderte Feld extrahiert.
+// Fetch resolves all refs. Items are fetched by name (exact match from the
+// search) or ID; the requested field is extracted from each item.
 func (c *Client) Fetch(ctx context.Context, refs []SecretRef) (map[string]Secret, error) {
 	result := make(map[string]Secret, len(refs))
-	// Cache, damit mehrere Felder desselben Items nur einen Lookup kosten.
+	// Cache, so several fields of the same item cost only one lookup.
 	byName := map[string]*bwItem{}
 	byID := map[string]*bwItem{}
 
@@ -155,11 +155,11 @@ func (c *Client) lookupItem(ctx context.Context, ref SecretRef, byName, byID map
 		}
 		var item bwItem
 		if err := c.do(ctx, http.MethodGet, "/object/item/"+ref.ItemID, nil, &item); err != nil {
-			// Fallback für Server, die Einzel-Objekte nicht anbieten:
-			// über die Liste suchen.
+			// Fallback for servers that do not offer single objects:
+			// search via the list.
 			found, listErr := c.findInList(ctx, "", func(it *bwItem) bool { return it.ID == ref.ItemID })
 			if listErr != nil || len(found) == 0 {
-				return nil, fmt.Errorf("item %q nicht gefunden: %w", ref.ItemID, err)
+				return nil, fmt.Errorf("item %q not found: %w", ref.ItemID, err)
 			}
 			byID[ref.ItemID] = found[0]
 			return found[0], nil
@@ -169,7 +169,7 @@ func (c *Client) lookupItem(ctx context.Context, ref SecretRef, byName, byID map
 	}
 
 	if ref.Item == "" {
-		return nil, fmt.Errorf("secret für %s: weder item noch item_id angegeben", ref.Env)
+		return nil, fmt.Errorf("secret for %s: neither item nor item_id specified", ref.Env)
 	}
 	if item, ok := byName[ref.Item]; ok {
 		return item, nil
@@ -180,12 +180,12 @@ func (c *Client) lookupItem(ctx context.Context, ref SecretRef, byName, byID map
 	}
 	switch len(matches) {
 	case 0:
-		return nil, fmt.Errorf("item %q nicht gefunden", ref.Item)
+		return nil, fmt.Errorf("item %q not found", ref.Item)
 	case 1:
 		byName[ref.Item] = matches[0]
 		return matches[0], nil
 	default:
-		return nil, fmt.Errorf("item %q ist mehrdeutig (%d exakte Treffer) — item_id verwenden", ref.Item, len(matches))
+		return nil, fmt.Errorf("item %q is ambiguous (%d exact matches) — use item_id", ref.Item, len(matches))
 	}
 }
 
@@ -209,8 +209,8 @@ func (c *Client) findInList(ctx context.Context, search string, keep func(*bwIte
 	return out, nil
 }
 
-// FetchFolder löst alle Custom-Fields aller Items eines Folders auf
-// (Strategy field-name-as-env): jedes Feld wird zur gleichnamigen Env-Var.
+// FetchFolder resolves all custom fields of all items in a folder
+// (strategy field-name-as-env): each field becomes an env var of the same name.
 func (c *Client) FetchFolder(ctx context.Context, folder string) (map[string]Secret, error) {
 	folderID, err := c.findFolderID(ctx, folder)
 	if err != nil {
@@ -254,11 +254,11 @@ func (c *Client) findFolderID(ctx context.Context, name string) (string, error) 
 	}
 	switch len(ids) {
 	case 0:
-		return "", fmt.Errorf("folder %q nicht gefunden", name)
+		return "", fmt.Errorf("folder %q not found", name)
 	case 1:
 		return ids[0], nil
 	default:
-		return "", fmt.Errorf("folder %q ist mehrdeutig (%d Treffer)", name, len(ids))
+		return "", fmt.Errorf("folder %q is ambiguous (%d matches)", name, len(ids))
 	}
 }
 
@@ -283,5 +283,5 @@ func extractField(item *bwItem, field string) (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("item %q: feld %q nicht gefunden oder leer", item.Name, field)
+	return "", fmt.Errorf("item %q: field %q not found or empty", item.Name, field)
 }

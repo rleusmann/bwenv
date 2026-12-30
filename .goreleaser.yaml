@@ -3,8 +3,8 @@ version: 2
 project_name: bwenv
 
 builds:
-  # darwin mit cgo: Touch ID (LocalAuthentication/Security.framework)
-  # funktioniert nur in cgo-Builds → läuft auf einem macOS-Runner.
+  # darwin with cgo: Touch ID (LocalAuthentication/Security.framework)
+  # only works in cgo builds → runs on a macOS runner.
   - id: bwenv-darwin
     main: ./cmd/bwenv
     env:
@@ -17,7 +17,7 @@ builds:
     ldflags:
       - -s -w -X github.com/rleusmann/bwenv/internal/cli.Version={{.Version}}
 
-  # linux statisch (kein Touch ID → cgo unnötig), Cross-Compile vom macOS-Runner.
+  # linux static (no Touch ID → no cgo needed), cross-compiled from the macOS runner.
   - id: bwenv-linux
     main: ./cmd/bwenv
     env:
@@ -57,8 +57,8 @@ homebrew_casks:
 
       Then allow project directories once with `bwenv allow`
       and unlock once per boot with `bwenv unlock`.
-    # Unsignierte Binaries: Quarantäne-Flag nach der Installation entfernen,
-    # sonst blockiert Gatekeeper den ersten Start.
+    # Unsigned binaries: remove the quarantine flag after installation,
+    # otherwise Gatekeeper blocks the first launch.
     hooks:
       post:
         install: |

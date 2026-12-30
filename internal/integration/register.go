@@ -1,9 +1,9 @@
 //go:build integration
 
-// Package integration enthält den End-to-End-Test gegen eine echte
-// Vaultwarden-Instanz (Plan §10). Dieses File implementiert die
-// clientseitige Bitwarden-Registrierungs-Krypto — nur für das Seeding
-// des Test-Accounts, nicht Teil des Produkt-Codes.
+// Package integration contains the end-to-end test against a real
+// Vaultwarden instance (plan §10). This file implements the client-side
+// Bitwarden registration crypto — only for seeding the test account,
+// not part of the product code.
 package integration
 
 import (
@@ -27,11 +27,11 @@ import (
 
 const kdfIterations = 600_000
 
-// registerAccount legt einen Account per /identity/accounts/register an —
-// mit derselben Krypto, die der Bitwarden-Client verwendet:
-// masterKey = PBKDF2(pw, email), Auth-Hash = PBKDF2(masterKey, pw, 1),
-// Sym-Key (64 B) verschlüsselt mit HKDF-gestrecktem masterKey (EncString Typ 2),
-// RSA-Keypair verschlüsselt mit dem Sym-Key.
+// registerAccount creates an account via /identity/accounts/register —
+// with the same crypto the Bitwarden client uses:
+// masterKey = PBKDF2(pw, email), auth hash = PBKDF2(masterKey, pw, 1),
+// sym key (64 B) encrypted with the HKDF-stretched masterKey (EncString type 2),
+// RSA key pair encrypted with the sym key.
 func registerAccount(serverURL, email, password string) error {
 	masterKey := pbkdf2.Key([]byte(password), []byte(strings.ToLower(email)), kdfIterations, 32, sha256.New)
 	authHash := pbkdf2.Key(masterKey, []byte(password), 1, 32, sha256.New)
@@ -71,8 +71,8 @@ func registerAccount(serverURL, email, password string) error {
 		return err
 	}
 
-	// Zweistufig (alleiniger Weg seit Vaultwarden 1.38): ohne SMTP liefert
-	// der erste Schritt das Verifikations-Token direkt zurück.
+	// Two steps (the only way since Vaultwarden 1.38): without SMTP, the
+	// first step returns the verification token directly.
 	token, err := postJSON(serverURL+"/identity/accounts/register/send-verification-email", map[string]any{
 		"email":                  email,
 		"name":                   "bwenv integration",
@@ -84,7 +84,7 @@ func registerAccount(serverURL, email, password string) error {
 
 	_, err = postJSON(serverURL+"/identity/accounts/register/finish", map[string]any{
 		"email":                  email,
-		"emailVerificationToken": strings.Trim(strings.TrimSpace(token), `"`), // Klartext oder JSON-String
+		"emailVerificationToken": strings.Trim(strings.TrimSpace(token), `"`), // plain text or JSON string
 		"masterPasswordHash":     base64.StdEncoding.EncodeToString(authHash),
 		"masterPasswordHint":     nil,
 		"userSymmetricKey":       protectedSymKey,
@@ -98,7 +98,7 @@ func registerAccount(serverURL, email, password string) error {
 	return err
 }
 
-// postJSON schickt payload als JSON und liefert den Antwort-Body.
+// postJSON sends payload as JSON and returns the response body.
 func postJSON(url string, payload any) (string, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -127,7 +127,7 @@ func hkdfExpand(key []byte, info string, length int) ([]byte, error) {
 	return out, nil
 }
 
-// encStringType2 erzeugt einen Bitwarden-EncString Typ 2:
+// encStringType2 creates a Bitwarden EncString type 2:
 // "2.<b64 iv>|<b64 ct>|<b64 hmac(iv|ct)>", AES-256-CBC + HMAC-SHA256.
 func encStringType2(plaintext, encKey, macKey []byte) (string, error) {
 	iv := make([]byte, aes.BlockSize)

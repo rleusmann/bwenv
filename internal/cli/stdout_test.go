@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// Regression: cobra's cmd.Print fällt ohne SetOut auf stderr zurück.
-// Damit landete produktiv (ohne das SetOut der Tests) jede Ausgabe —
-// hook-Snippet, export-Statements — auf stderr, und eval "$(bwenv …)"
-// bekam nichts. Ausgaben MÜSSEN auf stdout gehen.
+// Regression: without SetOut, cobra's cmd.Print falls back to stderr.
+// In production (without the tests' SetOut) all output — hook snippet,
+// export statements — ended up on stderr, and eval "$(bwenv …)" got
+// nothing. Output MUST go to stdout.
 func TestCommandOutputGoesToStdout(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -19,7 +19,7 @@ func TestCommandOutputGoesToStdout(t *testing.T) {
 	os.Stdout = w
 	defer func() { os.Stdout = origOut }()
 
-	root := newRootCmd() // muss os.Stdout (jetzt der Pipe-Writer) übernehmen
+	root := newRootCmd() // must pick up os.Stdout (now the pipe writer)
 	root.Print("stdout-marker")
 
 	_ = w.Close()
@@ -29,6 +29,6 @@ func TestCommandOutputGoesToStdout(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != "stdout-marker" {
-		t.Fatalf("cmd.Print schrieb nicht auf stdout (gelesen: %q) — cobra-Fallback auf stderr aktiv", got)
+		t.Fatalf("cmd.Print did not write to stdout (read: %q) — cobra fallback to stderr is active", got)
 	}
 }

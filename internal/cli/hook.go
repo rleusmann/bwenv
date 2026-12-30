@@ -13,15 +13,15 @@ import (
 	"github.com/rleusmann/bwenv/internal/trust"
 )
 
-// Statusvariablen, über die der Hook Load-Zustand zwischen Aufrufen trägt.
+// Status variables the hook uses to carry load state between calls.
 const (
 	hookDirVar    = "BWENV_HOOK_DIR"
 	hookVarsVar   = "BWENV_HOOK_VARS"
 	hookGlobalVar = "BWENV_HOOK_GLOBAL"
 )
 
-// currentTrustedConfigDir liefert das Verzeichnis der nächstgelegenen
-// bwenv.yaml, sofern es per Allowlist freigegeben ist — sonst "".
+// currentTrustedConfigDir returns the directory of the nearest
+// bwenv.yaml if the allowlist permits it — otherwise "".
 func currentTrustedConfigDir() string {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -35,19 +35,19 @@ func currentTrustedConfigDir() string {
 	ok, err := trust.IsAllowed(dir)
 	if err != nil || !ok {
 		if os.Getenv("BWENV_QUIET") == "" {
-			fmt.Fprintf(os.Stderr, "bwenv: %s ist nicht freigegeben — `bwenv allow` zum Erlauben\n", dir)
+			fmt.Fprintf(os.Stderr, "bwenv: %s is not allowed — run `bwenv allow` to allow it\n", dir)
 		}
 		return ""
 	}
 	return dir
 }
 
-// hookOutput berechnet das eval-bare Skript für den precmd-Hook:
-// global:-Secrets einmal pro Shell (sobald ein entsperrter Agent da ist),
-// Projekt-Secrets beim Betreten/Verlassen erlaubter Verzeichnisse.
-// Neues Laden läuft ausschließlich über den Agent — der Hook startet nie
-// selbst bw serve (zu langsam für jeden Prompt). Fehler führen nie zu
-// einem Fehl-Exit (Failsafe), höchstens zu weniger Output.
+// hookOutput computes the eval-able script for the precmd hook:
+// global: secrets once per shell (as soon as an unlocked agent exists),
+// project secrets when entering/leaving allowed directories.
+// Fresh loads go exclusively through the agent — the hook never starts
+// bw serve itself (too slow for every prompt). Errors never cause a
+// failing exit (failsafe), at most less output.
 func hookOutput(ctx context.Context) string {
 	prevDir := os.Getenv(hookDirVar)
 	prevVars := strings.Fields(os.Getenv(hookVarsVar))
@@ -55,7 +55,7 @@ func hookOutput(ctx context.Context) string {
 
 	newDir := currentTrustedConfigDir()
 	if newDir == prevDir && globalDone {
-		return "" // Nichts zu tun — kein Socket-, kein Vault-Zugriff.
+		return "" // Nothing to do — no socket access, no vault access.
 	}
 
 	agentReady := false
@@ -65,8 +65,8 @@ func hookOutput(ctx context.Context) string {
 
 	var b strings.Builder
 
-	// Überall-Secrets einmal pro Shell; solange kein entsperrter Agent da
-	// ist, bleibt das Flag ungesetzt und der nächste Prompt versucht es neu.
+	// Global secrets once per shell; while there is no unlocked agent, the
+	// flag stays unset and the next prompt tries again.
 	if !globalDone && agentReady {
 		if env, err := resolveGlobal(ctx, false); err == nil {
 			if exports, err := format.ShellExports(env); err == nil {
@@ -76,7 +76,7 @@ func hookOutput(ctx context.Context) string {
 		}
 	}
 
-	// Projekt-Teil (direnv-Stil Load/Unload).
+	// Project part (direnv-style load/unload).
 	if newDir != prevDir {
 		if prevDir != "" {
 			names := append(append([]string{}, prevVars...), hookDirVar, hookVarsVar)
@@ -100,7 +100,7 @@ func hookOutput(ctx context.Context) string {
 	return b.String()
 }
 
-// exportStatement rendert ein einzelnes export-Statement.
+// exportStatement renders a single export statement.
 func exportStatement(name, value string) string {
 	out, err := format.ShellExports(map[string]string{name: value})
 	if err != nil {
@@ -109,11 +109,11 @@ func exportStatement(name, value string) string {
 	return out
 }
 
-// zshHookSnippet ist die Ausgabe von `bwenv hook zsh` (für die .zshrc).
-// precmd statt chpwd: so kommen global:-Secrets und Projekt-Secrets auch
-// in bereits offenen Shells beim nächsten Prompt an, sobald `bwenv unlock`
-// gelaufen ist.
-const zshHookSnippet = `# bwenv hook für zsh — in der .zshrc: eval "$(bwenv hook zsh)"
+// zshHookSnippet is the output of `bwenv hook zsh` (for .zshrc).
+// precmd instead of chpwd: this way global: and project secrets also
+// reach already open shells at the next prompt, once `bwenv unlock`
+// has run.
+const zshHookSnippet = `# bwenv hook for zsh — in .zshrc: eval "$(bwenv hook zsh)"
 _bwenv_hook() {
   eval "$(command bwenv export --hook --timeout=1s)"
 }

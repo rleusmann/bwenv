@@ -10,11 +10,11 @@ import (
 	"github.com/rleusmann/bwenv/internal/provider"
 )
 
-// fakeProvider löst Refs aus einer statischen Tabelle auf.
+// fakeProvider resolves refs from a static table.
 type fakeProvider struct {
-	// key: "<item-oder-id>/<field>" → Wert
+	// key: "<item-or-id>/<field>" → value
 	values map[string]string
-	// key: Folder-Name → EnvName → Wert
+	// key: folder name → env name → value
 	folders map[string]map[string]string
 }
 
@@ -27,7 +27,7 @@ func (f *fakeProvider) Fetch(_ context.Context, refs []provider.SecretRef) (map[
 		}
 		val, ok := f.values[item+"/"+ref.Field]
 		if !ok {
-			return nil, fmt.Errorf("nicht gefunden: %s/%s", item, ref.Field)
+			return nil, fmt.Errorf("not found: %s/%s", item, ref.Field)
 		}
 		out[ref.Env] = provider.Secret{Value: val}
 	}
@@ -39,7 +39,7 @@ func (f *fakeProvider) HealthCheck(context.Context) error { return nil }
 func (f *fakeProvider) FetchFolder(_ context.Context, folder string) (map[string]provider.Secret, error) {
 	envs, ok := f.folders[folder]
 	if !ok {
-		return nil, errors.New("folder nicht gefunden: " + folder)
+		return nil, errors.New("folder not found: " + folder)
 	}
 	out := map[string]provider.Secret{}
 	for env, val := range envs {
@@ -92,14 +92,14 @@ func TestResolveBulkFolder(t *testing.T) {
 func TestResolveLaterEntriesWin(t *testing.T) {
 	entries := []config.SecretEntry{
 		{From: &config.From{Folder: "dev-env"}, Strategy: "field-name-as-env"},
-		{Env: "FOO", Item: "prod/api", Field: "password"}, // überschreibt bulk-FOO
+		{Env: "FOO", Item: "prod/api", Field: "password"}, // overrides bulk FOO
 	}
 	env, err := Resolve(context.Background(), newFake(), entries)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
 	if env["FOO"] != "s3cret" {
-		t.Errorf("FOO = %q, want s3cret (expliziter Eintrag muss bulk überschreiben)", env["FOO"])
+		t.Errorf("FOO = %q, want s3cret (explicit entry must override bulk)", env["FOO"])
 	}
 }
 
@@ -109,12 +109,12 @@ func TestResolveErrorPropagates(t *testing.T) {
 	}
 	_, err := Resolve(context.Background(), newFake(), entries)
 	if err == nil {
-		t.Fatal("Fehler erwartet")
+		t.Fatal("expected error")
 	}
 }
 
 func TestResolveBulkWithoutFolderSupport(t *testing.T) {
-	// Provider, der das FolderFetcher-Interface nicht implementiert.
+	// A provider that does not implement the FolderFetcher interface.
 	type plainProvider struct{ provider.Provider }
 	p := plainProvider{Provider: newFake()}
 
@@ -123,6 +123,6 @@ func TestResolveBulkWithoutFolderSupport(t *testing.T) {
 	}
 	_, err := Resolve(context.Background(), p, entries)
 	if err == nil {
-		t.Fatal("Fehler erwartet, wenn Provider kein Bulk unterstützt")
+		t.Fatal("expected error when the provider does not support bulk")
 	}
 }

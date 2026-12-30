@@ -9,12 +9,12 @@ import (
 	"testing"
 )
 
-// containsFold ahmt die fuzzy Suche von `bw list --search` nach.
+// containsFold mimics the fuzzy search of `bw list --search`.
 func containsFold(haystack, needle string) bool {
 	return strings.Contains(strings.ToLower(haystack), strings.ToLower(needle))
 }
 
-// fakeBwServe emuliert die REST-API von `bw serve`.
+// fakeBwServe emulates the REST API of `bw serve`.
 func fakeBwServe(t *testing.T, status string, items []map[string]any) *httptest.Server {
 	return fakeBwServeWithFolders(t, status, items, nil)
 }
@@ -124,7 +124,7 @@ func testItems() []map[string]any {
 		},
 		{
 			"object": "item", "id": "id-3", "name": "stripe prod backup", "type": 1,
-			"login": map[string]any{"password": "sk_live_backup"}, //nolint:gosec // G101: Test-Fixture, kein echtes Credential
+			"login": map[string]any{"password": "sk_live_backup"}, //nolint:gosec // G101: test fixture, not a real credential
 		},
 	}
 }
@@ -154,7 +154,7 @@ func TestClientUnlock(t *testing.T) {
 		t.Fatalf("Status: %v", err)
 	}
 	if st != StatusUnlocked {
-		t.Fatalf("Status nach Unlock = %q, want %q", st, StatusUnlocked)
+		t.Fatalf("Status after Unlock = %q, want %q", st, StatusUnlocked)
 	}
 }
 
@@ -164,7 +164,7 @@ func TestClientUnlockWrongPassword(t *testing.T) {
 
 	err := c.Unlock(context.Background(), "wrong")
 	if err == nil {
-		t.Fatal("Unlock mit falschem Passwort: Fehler erwartet, bekam nil")
+		t.Fatal("Unlock with wrong password: expected error, got nil")
 	}
 }
 
@@ -230,10 +230,10 @@ func TestFetchItemNotFound(t *testing.T) {
 	c := NewClient(srv.URL)
 
 	_, err := c.Fetch(context.Background(), []SecretRef{
-		{Env: "X", Item: "gibt es nicht", Field: "password"},
+		{Env: "X", Item: "does not exist", Field: "password"},
 	})
 	if err == nil {
-		t.Fatal("Fetch für fehlendes Item: Fehler erwartet, bekam nil")
+		t.Fatal("Fetch for missing item: expected error, got nil")
 	}
 }
 
@@ -242,10 +242,10 @@ func TestFetchFieldNotFound(t *testing.T) {
 	c := NewClient(srv.URL)
 
 	_, err := c.Fetch(context.Background(), []SecretRef{
-		{Env: "X", Item: "prod/api", Field: "kein-feld"},
+		{Env: "X", Item: "prod/api", Field: "no-field"},
 	})
 	if err == nil {
-		t.Fatal("Fetch für fehlendes Feld: Fehler erwartet, bekam nil")
+		t.Fatal("Fetch for missing field: expected error, got nil")
 	}
 }
 
@@ -284,7 +284,7 @@ func TestFetchFolder(t *testing.T) {
 	}
 	want := map[string]string{"FOO": "foo-val", "BAR": "bar-val", "BAZ": "baz-val"}
 	if len(got) != len(want) {
-		t.Fatalf("FetchFolder lieferte %d Einträge, want %d: %v", len(got), len(want), got)
+		t.Fatalf("FetchFolder returned %d entries, want %d: %v", len(got), len(want), got)
 	}
 	for env, val := range want {
 		if got[env].Value != val {
@@ -297,9 +297,9 @@ func TestFetchFolderNotFound(t *testing.T) {
 	srv := fakeBwServeWithFolders(t, "unlocked", nil, nil)
 	c := NewClient(srv.URL)
 
-	_, err := c.FetchFolder(context.Background(), "gibt es nicht")
+	_, err := c.FetchFolder(context.Background(), "does not exist")
 	if err == nil {
-		t.Fatal("FetchFolder für fehlenden Folder: Fehler erwartet")
+		t.Fatal("FetchFolder for missing folder: expected error")
 	}
 }
 
@@ -313,7 +313,7 @@ func TestClientSync(t *testing.T) {
 
 	srv.Close()
 	if err := c.Sync(context.Background()); err == nil {
-		t.Fatal("Sync gegen toten Server: Fehler erwartet")
+		t.Fatal("Sync against dead server: expected error")
 	}
 }
 
@@ -327,6 +327,6 @@ func TestHealthCheck(t *testing.T) {
 
 	srv.Close()
 	if err := c.HealthCheck(context.Background()); err == nil {
-		t.Fatal("HealthCheck gegen toten Server: Fehler erwartet, bekam nil")
+		t.Fatal("HealthCheck against dead server: expected error, got nil")
 	}
 }

@@ -1,146 +1,146 @@
-# bwenv — Design & Implementierungsplan
+# bwenv — Design & implementation plan
 
-**Datum:** 2026-07-13
-**Status:** Entwurf, zur Review
-**Arbeitsname:** `bwenv` (Bitwarden → Environment)
-
----
-
-## 1. Problem & Ziel
-
-Secrets aus einem selbstgehosteten **Vaultwarden** (bzw. Bitwarden) als Umgebungsvariablen
-in Subprozesse und Terminals injizieren — ohne dass Secrets in Shell-History,
-Prozessliste (`ps`) oder Klartext-Dateien landen.
-
-Es existiert kein Open-Source-CLI, das das für Bitwarden/Vaultwarden tut:
-
-- `bws run` — proprietär, kein Vaultwarden.
-- `teller run` — Open Source, aber Bitwarden-Feature-Request seit 2023 offen.
-- `sops exec-env` — Git-basiert, kein zentraler Vault.
-- `infisical run` — eigener Server statt Vaultwarden.
-
-**Ziel:** persönliches Tool, das aber von Anfang an so strukturiert ist, dass ein Ausbau
-zum vollwertigen OSS-Projekt (Multi-Provider, Tests, CI) **ohne Rewrite** möglich ist.
+**Date:** 2026-07-13
+**Status:** Draft, for review
+**Working title:** `bwenv` (Bitwarden → Environment)
 
 ---
 
-## 2. Kernentscheidungen
+## 1. Problem & goal
 
-| Entscheidung | Wahl | Begründung |
+Inject secrets from a self-hosted **Vaultwarden** (or Bitwarden) as environment variables into
+subprocesses and terminals — without secrets ending up in shell history, process lists (`ps`),
+or plaintext files.
+
+There is no open-source CLI that does this for Bitwarden/Vaultwarden:
+
+- `bws run` — proprietary, no Vaultwarden.
+- `teller run` — open source, but the Bitwarden feature request has been open since 2023.
+- `sops exec-env` — Git-based, no central vault.
+- `infisical run` — its own server instead of Vaultwarden.
+
+**Goal:** a personal tool, but structured from the start so that it can grow into a full OSS
+project (multi-provider, tests, CI) **without a rewrite**.
+
+---
+
+## 2. Key decisions
+
+| Decision | Choice | Rationale |
 |---|---|---|
-| **Sprache** | **Go** | Bestes Single-Binary + Cross-Compiling (`goreleaser`), reifes CLI-Ökosystem (cobra/viper), schnelle Solo-Iteration. Variante A braucht null Krypto. |
-| **Backend-Zugriff (MVP)** | **Variante A via `bw serve`** | Kein eigener sicherheitskritischer Krypto-Code; `bw` übernimmt Login/KDF/Entschlüsselung. `bw serve` = lokaler REST-Server → kein Prozess-Spawn pro Secret. |
-| **Backend-Zugriff (später)** | **Variante B als neuer Provider** | Native Krypto gegen die Bitwarden-API. Hinter dem Provider-Interface → kein Rewrite. |
-| **Session-Sharing** | **bwenv-Agent** (ssh-agent-Stil) | Langlebiger Hintergrundprozess hält die entsperrte Session; Terminals sprechen über Unix-Socket. |
-| **Auto-Load-Scope** | **Pro-Verzeichnis (direnv-Stil) + optionale globale Sektion** | Minimale Exposition: Secrets nur da, wo eine `bwenv.yaml` liegt, plus optionale „überall"-Secrets. |
-| **Unlock** | **Manuell pro Boot (RAM-only Default) + optionaler Touch-ID-Opt-in** | Nichts Sensibles überlebt den Reboot; Touch ID als bewusst freigeschalteter Komfort. |
-| **Config-Format** | **YAML** | Ökosystem-Standard (Teller/Bitwarden), gut lesbare Listen, viper-nativ. |
+| **Language** | **Go** | Best single binary + cross-compiling (`goreleaser`), mature CLI ecosystem (cobra/viper), fast solo iteration. Variant A needs zero crypto. |
+| **Backend access (MVP)** | **Variant A via `bw serve`** | No security-critical crypto code of our own; `bw` handles login/KDF/decryption. `bw serve` = local REST server → no process spawn per secret. |
+| **Backend access (later)** | **Variant B as a new provider** | Native crypto against the Bitwarden API. Behind the provider interface → no rewrite. |
+| **Session sharing** | **bwenv agent** (ssh-agent style) | A long-lived background process holds the unlocked session; terminals talk to it over a Unix socket. |
+| **Auto-load scope** | **Per directory (direnv style) + optional global section** | Minimal exposure: secrets only where a `bwenv.yaml` exists, plus optional "everywhere" secrets. |
+| **Unlock** | **Manual per boot (RAM-only default) + optional Touch ID opt-in** | Nothing sensitive survives a reboot; Touch ID as a deliberately enabled convenience. |
+| **Config format** | **YAML** | Ecosystem standard (Teller/Bitwarden), readable lists, native to viper. |
 
-### 2.1 Warum kein Rust (Trade-off)
+### 2.1 Why not Rust (trade-off)
 
-Rust wäre nur überlegen, wenn **Variante B ein festes Ziel** wäre (offizielles Bitwarden-SDK
-in Rust + Vaultwarden-Quellcode als Referenz). Da Variante A den MVP trägt und Variante B
-hinter dem Provider-Interface nachrüstbar ist, gewinnt Go bei Iterationsgeschwindigkeit und
-Distribution. In Go ist Variante B mit `golang.org/x/crypto` (PBKDF2, Argon2id, AES-CBC, HMAC)
-machbar — nicht geschenkt, aber Standard-Primitiven.
+Rust would only be superior if **variant B were a fixed goal** (official Bitwarden SDK in Rust +
+Vaultwarden source code as a reference). Since variant A carries the MVP and variant B can be
+added behind the provider interface, Go wins on iteration speed and distribution. In Go, variant B
+is feasible with `golang.org/x/crypto` (PBKDF2, Argon2id, AES-CBC, HMAC) — not for free, but
+standard primitives.
 
-### 2.2 Zur Frage „braucht man eine Bitwarden-Bibliothek?"
+### 2.2 On the question "do we need a Bitwarden library?"
 
-- **MVP (Variante A):** Nein. `bw serve` *ist* die Bibliothek. Jede Sprache mit HTTP-Client + `exec` reicht.
-- **Variante B (später):** Ja. Einzige ernsthaft gepflegte Krypto-Referenz ist das offizielle
-  Bitwarden-SDK (Rust) + Vaultwarden. In Go/Python nur Community-Reimplementierungen.
+- **MVP (variant A):** No. `bw serve` *is* the library. Any language with an HTTP client + `exec` will do.
+- **Variant B (later):** Yes. The only seriously maintained crypto reference is the official
+  Bitwarden SDK (Rust) + Vaultwarden. In Go/Python there are only community reimplementations.
 
 ---
 
-## 3. Architektur
+## 3. Architecture
 
-### 3.1 Komponenten
+### 3.1 Components
 
-Jede Komponente hat genau einen Zweck und ist isoliert testbar.
+Each component has exactly one purpose and can be tested in isolation.
 
-1. **Config-Parser** — liest `bwenv.yaml`, validiert Schema, löst Env-Referenzen (`${VAR}`)
-   für Server/Email auf. Passwörter niemals aus Datei.
-2. **Provider-Interface** — der „kein Rewrite"-Garant:
+1. **Config parser** — reads `bwenv.yaml`, validates the schema, resolves env references (`${VAR}`)
+   for server/email. Never reads passwords from a file.
+2. **Provider interface** — the "no rewrite" guarantee:
    ```
    type Provider interface {
        Fetch(ctx context.Context, refs []SecretRef) (map[string]Secret, error)
        HealthCheck(ctx context.Context) error
    }
    ```
-   Impl. 1: `BitwardenProvider` (heute). Impl. 2: `BitwardenNativeProvider` (Variante B, später).
-3. **BitwardenProvider** — kapselt `bw serve`: startet Prozess auf `127.0.0.1` mit ephemerem
-   Port, wartet auf Readiness, entsperrt Session, spricht HTTP, räumt per `defer` auf.
-   Self-Hosted via `bw config server <url>`.
-4. **Resolver** — mappt Config-Einträge (Item-Name/-ID + Feld, oder bulk per Folder/Tag) auf
-   `SecretRef`s und ruft den Provider. Erzeugt die `EnvMap`.
-5. **Agent** — langlebiger Hintergrundprozess (Details §3.3).
-6. **Runner** — baut Env, `exec.Command` mit vererbtem stdio, Signal-Forwarding
-   (SIGINT/SIGTERM), Exit-Code-Passthrough. Optional `syscall.Exec` (kein bwenv-Parent in `ps`).
-7. **Formatter** — `show` (maskiert), `sh`/`zsh` (Shell-korrektes `export` mit Escaping).
-8. **Shell-Integration** — emittiert Hook-Snippet für `.zshrc` (Details §3.4).
-9. **Session-/Trust-Store** — Agent-Socket-Pfad, Allowlist erlaubter Auto-Load-Verzeichnisse,
-   optionales Touch-ID-Keychain-Credential.
+   Impl. 1: `BitwardenProvider` (today). Impl. 2: `BitwardenNativeProvider` (variant B, later).
+3. **BitwardenProvider** — encapsulates `bw serve`: starts the process on `127.0.0.1` with an
+   ephemeral port, waits for readiness, unlocks the session, speaks HTTP, cleans up via `defer`.
+   Self-hosted via `bw config server <url>`.
+4. **Resolver** — maps config entries (item name/ID + field, or bulk by folder/tag) to
+   `SecretRef`s and calls the provider. Produces the `EnvMap`.
+5. **Agent** — long-lived background process (details in §3.3).
+6. **Runner** — builds the env, `exec.Command` with inherited stdio, signal forwarding
+   (SIGINT/SIGTERM), exit code passthrough. Optionally `syscall.Exec` (no bwenv parent in `ps`).
+7. **Formatter** — `show` (masked), `sh`/`zsh` (shell-correct `export` with escaping).
+8. **Shell integration** — emits the hook snippet for `.zshrc` (details in §3.4).
+9. **Session/trust store** — agent socket path, allowlist of permitted auto-load directories,
+   optional Touch ID keychain credential.
 
-### 3.2 Datenfluss
+### 3.2 Data flow
 
 ```
 bwenv run -- npm start
       │
       ▼
-Config-Parser ──▶ Resolver ──▶ Agent (Unix-Socket) ──▶ BitwardenProvider ──▶ bw serve ──▶ Vaultwarden
+Config parser ──▶ Resolver ──▶ Agent (Unix socket) ──▶ BitwardenProvider ──▶ bw serve ──▶ Vaultwarden
                                      │
                                      ▼
                                   EnvMap ──▶ Runner (exec + env)  /  Formatter (sh|show)
 ```
 
-Beim Auto-Load im Terminal geht der Weg über den Agent, der die entsperrte Session bereits hält —
-kein erneutes Unlock, kein `bw serve`-Neustart pro Terminal.
+Auto-load in the terminal goes through the agent, which already holds the unlocked session —
+no repeated unlock, no `bw serve` restart per terminal.
 
-### 3.3 Agent (ssh-agent-Stil)
+### 3.3 Agent (ssh-agent style)
 
-- **Zweck:** hält die entsperrte Session zentral, damit alle Terminals ohne erneutes Master-Passwort
-  laden können.
-- **Kommunikation:** Unix Domain Socket, `$XDG_RUNTIME_DIR/bwenv/agent.sock`
-  (macOS-Fallback `~/.bwenv/agent.sock`), Ordner `0700`, Socket **`0600`** — nur der eigene User.
-  Ersetzt den auth-losen `bw serve`-TCP-Port und schließt damit das Shared-Host-Risiko.
-- **Verantwortung:** verwaltet intern die `bw serve`-Session (bzw. `BW_SESSION`), cached
-  entschlüsselte Items **nur im Speicher**, beantwortet Client-Requests „resolve diese Refs".
-- **Auto-Lock:** relockt nach Idle-TTL → danach degradieren Hooks sauber (laden nichts).
-- **Lifecycle:** siehe §5 (Unlock-/Lock-Lifecycle).
-- **Upgrade-Path:** Session-Store ist abstrahiert; eine spätere Keychain-only-Variante ohne Daemon
-  bliebe möglich.
+- **Purpose:** holds the unlocked session centrally, so all terminals can load without entering the
+  master password again.
+- **Communication:** Unix domain socket, `$XDG_RUNTIME_DIR/bwenv/agent.sock`
+  (macOS fallback `~/.bwenv/agent.sock`), directory `0700`, socket **`0600`** — own user only.
+  Replaces the unauthenticated `bw serve` TCP port and thereby closes the shared-host risk.
+- **Responsibility:** manages the `bw serve` session (or `BW_SESSION`) internally, caches
+  decrypted items **in memory only**, answers client requests of the form "resolve these refs".
+- **Auto-lock:** relocks after the idle TTL → hooks then degrade cleanly (load nothing).
+- **Lifecycle:** see §5 (unlock/lock lifecycle).
+- **Upgrade path:** the session store is abstracted; a later keychain-only variant without a daemon
+  would remain possible.
 
-### 3.4 Shell-Integration & Failsafe
+### 3.4 Shell integration & failsafe
 
-- `bwenv hook zsh` emittiert das Snippet für `.zshrc` (analog `direnv hook zsh`, `zoxide init`).
-- **Pro-Verzeichnis:** `chpwd`/`precmd`-Hook sucht aufwärts nach `bwenv.yaml`. Gefunden **und**
-  Verzeichnis in Allowlist → `eval "$(bwenv export --format=zsh --silent --timeout=300ms)"`.
-  Beim Verlassen des Verzeichnisses werden die geladenen Var-Namen wieder `unset` (direnv-Stil).
-- **Global:** optionale `global:`-Sektion wird einmal beim Shell-Init geladen.
-- **Trust:** `bwenv allow` / `bwenv deny` pflegt die Allowlist — eine fremde `bwenv.yaml` löst
-  nie ungefragt Vault-Zugriffe aus.
-- **Failsafe (kritisch):** `bwenv export` bei *jedem* Problem — Socket fehlt, Agent aus, Vault locked,
-  Server offline — gibt **nichts** aus und exitet mit **0**. Harter Timeout (300 ms default), damit
-  ein langsamer/offline Vaultwarden das Terminal nie blockiert. Optional dezenter Ein-Zeilen-Hinweis
-  auf stderr (abschaltbar via `BWENV_QUIET`).
+- `bwenv hook zsh` emits the snippet for `.zshrc` (like `direnv hook zsh`, `zoxide init`).
+- **Per directory:** the `chpwd`/`precmd` hook searches upwards for `bwenv.yaml`. If found **and** the
+  directory is in the allowlist → `eval "$(bwenv export --format=zsh --silent --timeout=300ms)"`.
+  When leaving the directory, the loaded variable names are `unset` again (direnv style).
+- **Global:** the optional `global:` section is loaded once at shell init.
+- **Trust:** `bwenv allow` / `bwenv deny` maintains the allowlist — someone else's `bwenv.yaml`
+  never triggers vault access without being asked for.
+- **Failsafe (critical):** on *any* problem — socket missing, agent down, vault locked, server
+  offline — `bwenv export` prints **nothing** and exits with **0**. Hard timeout (300 ms default), so
+  a slow/offline Vaultwarden never blocks the terminal. Optionally a subtle one-line hint on stderr
+  (can be turned off via `BWENV_QUIET`).
 
-### 3.5 CLI-Oberfläche
+### 3.5 CLI surface
 
 ```
-bwenv run -- <cmd> [args...]       # Secrets injizieren und Befehl starten
-bwenv sh | export                  # Ausgabe für eval "$(bwenv sh)"
-bwenv show                         # geladene Var-Namen, Werte maskiert
-bwenv unlock [--enroll-touchid]    # Session entsperren (PW-Prompt oder Touch ID)
-bwenv lock                         # sofort relocken
-bwenv agent [stop|status]          # Agent-Lifecycle
-bwenv hook zsh                     # Shell-Integrations-Snippet ausgeben
-bwenv allow | deny                 # Verzeichnis für Auto-Load erlauben/sperren
-bwenv config server <url>          # Vaultwarden-Endpunkt setzen
+bwenv run -- <cmd> [args...]       # inject secrets and run a command
+bwenv sh | export                  # output for eval "$(bwenv sh)"
+bwenv show                         # loaded variable names, values masked
+bwenv unlock [--enroll-touchid]    # unlock the session (password prompt or Touch ID)
+bwenv lock                         # relock immediately
+bwenv agent [stop|status]          # agent lifecycle
+bwenv hook zsh                     # print the shell integration snippet
+bwenv allow | deny                 # allow/deny auto-load for a directory
+bwenv config server <url>          # set the Vaultwarden endpoint
 ```
 
 ---
 
-## 4. Config-Format
+## 4. Config format
 
 ```yaml
 # bwenv.yaml
@@ -148,21 +148,21 @@ version: 1
 
 provider:
   type: bitwarden
-  server: https://vault.leusmann.com   # Vaultwarden; leer = bitwarden.com
-  email: ${BWENV_EMAIL}                # aus Env; niemals Passwort in Datei
+  server: https://vault.leusmann.com   # Vaultwarden; empty = bitwarden.com
+  email: ${BWENV_EMAIL}                # from env; never put a password in the file
 
 secrets:
   - env: DATABASE_URL
-    item: "prod/api"          # Item-Name (oder item_id:)
+    item: "prod/api"          # item name (or item_id:)
     field: uri                # login.uri | login.username | password | <custom-field>
   - env: STRIPE_KEY
     item: "stripe prod"
     field: password
   - from:                     # bulk
       folder: "dev-env"
-    strategy: field-name-as-env   # jedes Custom-Field → gleichnamige Env-Var
+    strategy: field-name-as-env   # every custom field → env var of the same name
 
-# optional: überall-Secrets (Shell-Init statt chpwd)
+# optional: everywhere secrets (shell init instead of chpwd)
 global:
   - env: GITHUB_TOKEN
     item: "gh cli token"
@@ -171,149 +171,149 @@ global:
 
 ---
 
-## 5. Unlock-/Lock-Lifecycle
+## 5. Unlock/lock lifecycle
 
-Kernprinzip: **Session-Key und entschlüsselte Secrets leben nur im Agent-RAM.**
+Core principle: **the session key and decrypted secrets live only in the agent's RAM.**
 
-- **Kein Auto-Start beim Login.** Nach einem Reboot ist der Agent weg, RAM gelöscht → es existiert
-  **kein** entschlüsseltes Secret mehr.
-- **Bis zum ersten `bwenv unlock` laden alle Terminals nichts** (Failsafe greift: Socket fehlt →
-  exit 0, still). Terminal funktioniert, nur ohne Secrets.
-- **Einmal `bwenv unlock` pro Boot:** No-Echo-Master-Passwort-Prompt → Agent spawnt, Session im RAM.
-  Ab dann laden alle Terminals in erlaubten Verzeichnissen automatisch.
+- **No auto-start at login.** After a reboot the agent is gone and RAM is cleared → **no** decrypted
+  secret exists anymore.
+- **Until the first `bwenv unlock`, all terminals load nothing** (the failsafe applies: socket
+  missing → exit 0, silent). The terminal works, just without secrets.
+- **One `bwenv unlock` per boot:** no-echo master password prompt → agent spawns, session in RAM.
+  From then on, all terminals in allowed directories load automatically.
 
-### 5.1 Lock-Trigger
+### 5.1 Lock triggers
 
-| Trigger | Verhalten | Default |
+| Trigger | Behavior | Default |
 |---|---|---|
-| **Reboot** | RAM weg → Auto-Lock, erzwingt manuelles Unlock | immer an (systembedingt) |
-| **Idle-TTL** | Nach X Minuten ohne Zugriff relockt der Agent | 15 min, konfigurierbar / abschaltbar |
-| **Manuell** | `bwenv lock` sofort | jederzeit |
-| **Sleep/Suspend** (optional, später) | Lock beim Ruhezustand | aus, opt-in |
+| **Reboot** | RAM gone → auto-lock, forces a manual unlock | always on (inherent) |
+| **Idle TTL** | The agent relocks after X minutes without access | 15 min, configurable / can be disabled |
+| **Manual** | `bwenv lock`, immediately | any time |
+| **Sleep/suspend** (optional, later) | Lock on sleep | off, opt-in |
 
-### 5.2 Touch-ID-Unlock (macOS, opt-in)
+### 5.2 Touch ID unlock (macOS, opt-in)
 
-Touch ID liefert selbst keinen Session-Key. bwenv legt beim Enrollment ein **Unlock-Credential
-in die macOS-Keychain**, geschützt durch biometrische Access-Control (Secure Enclave):
+Touch ID itself does not provide a session key. On enrollment, bwenv stores an **unlock credential
+in the macOS keychain**, protected by biometric access control (Secure Enclave):
 
 ```
-bwenv unlock --enroll-touchid   # einmalig: Master-PW eingeben → Credential in Keychain
-bwenv unlock                    # danach: Touch-ID-Tap → Agent bekommt Credential → entsperrt
+bwenv unlock --enroll-touchid   # once: enter the master password → credential in the keychain
+bwenv unlock                    # from then on: Touch ID tap → agent gets the credential → unlocked
 ```
 
-- **Gespeichertes Credential:** das **Master-Passwort** (robust auch nach server-seitigem
-  Session-Invalidieren; so löst es auch Bitwardens Desktop-App).
-- **Access-Control-Flags:** `biometryCurrentSet` + `ThisDeviceOnly` (nicht in iCloud gesynct) +
-  Secure Enclave. Ein Reboot legt das Credential **nicht** offen — jeder Unlock braucht einen
-  frischen Fingerabdruck.
-- **Modus:** **Opt-in**. Default bleibt RAM-only (Master-Passwort tippen). Touch ID wird bewusst
-  freigeschaltet.
-- **Fallback:** schlägt Touch ID fehl oder ist nicht verfügbar (z. B. Linux) → Master-Passwort-Prompt.
-  Funktion ist per Build-Tag macOS-only (cgo gegen Security.framework / LocalAuthentication).
+- **Stored credential:** the **master password** (robust even after server-side session
+  invalidation; Bitwarden's desktop app does it this way too).
+- **Access control flags:** `biometryCurrentSet` + `ThisDeviceOnly` (not synced to iCloud) +
+  Secure Enclave. A reboot does **not** expose the credential — every unlock needs a fresh
+  fingerprint.
+- **Mode:** **opt-in**. The default remains RAM-only (type the master password). Touch ID is enabled
+  deliberately.
+- **Fallback:** if Touch ID fails or is unavailable (e.g. Linux) → master password prompt.
+  The feature is macOS-only via build tag (cgo against Security.framework / LocalAuthentication).
 
-**Trade-off (bewusst):** Im Touch-ID-Modus existiert ein persistentes, verschlüsseltes +
-biometrie-gated Credential, das den Reboot überlebt — im Gegensatz zum RAM-only-Default, bei dem
-buchstäblich nichts überlebt. Beide Modi behalten Idle-TTL-Auto-Lock und `bwenv lock`.
+**Trade-off (deliberate):** in Touch ID mode there is a persistent, encrypted + biometrics-gated
+credential that survives a reboot — unlike the RAM-only default, where literally nothing survives.
+Both modes keep the idle TTL auto-lock and `bwenv lock`.
 
 ---
 
-## 6. Datenablage
+## 6. Data storage
 
-**bwenv legt global nur Nicht-Geheimes ab. Secrets und Session-Key berühren nie die Platte**
-(einzige Ausnahme: das opt-in Touch-ID-Credential in der Secure-Enclave-gated Keychain).
+**bwenv stores only non-secrets globally. Secrets and the session key never touch the disk**
+(only exception: the opt-in Touch ID credential in the Secure-Enclave-gated keychain).
 
-| Was | Ort | Sensibel? | Zweck |
+| What | Where | Sensitive? | Purpose |
 |---|---|---|---|
-| Globale Config | `~/.config/bwenv/config.yaml` (respektiert `$XDG_CONFIG_HOME`) | nein | Provider-Defaults, `global:`-Referenzen (keine Werte) |
-| Trust-Allowlist | `~/.config/bwenv/allow/` (Hash je Pfad, direnv-Stil) | nein | Welche Verzeichnisse dürfen auto-laden |
-| Agent-Socket | `$XDG_RUNTIME_DIR/bwenv/agent.sock`, macOS-Fallback `~/.bwenv/agent.sock` (`0700`/`0600`) | Zugang! | IPC Terminal ↔ Agent |
-| **Session-Key** | **nur Agent-RAM** | **ja** | Wird nie persistiert |
-| **Entschlüsselte Secrets** | **nur Agent-RAM** | **ja** | Cache mit Idle-TTL |
-| Touch-ID-Credential (opt-in) | macOS-Keychain, biometrie-gated, ThisDeviceOnly | ja, geschützt | Master-Passwort hinter Secure Enclave |
-| Verschlüsselter Vault | `~/.config/Bitwarden CLI/data.json` | verschlüsselt | Verwaltet **`bw`**, nicht bwenv |
+| Global config | `~/.config/bwenv/config.yaml` (respects `$XDG_CONFIG_HOME`) | no | Provider defaults, `global:` references (no values) |
+| Trust allowlist | `~/.config/bwenv/allow/` (hash per path, direnv style) | no | Which directories may auto-load |
+| Agent socket | `$XDG_RUNTIME_DIR/bwenv/agent.sock`, macOS fallback `~/.bwenv/agent.sock` (`0700`/`0600`) | access! | IPC terminal ↔ agent |
+| **Session key** | **agent RAM only** | **yes** | Never persisted |
+| **Decrypted secrets** | **agent RAM only** | **yes** | Cache with idle TTL |
+| Touch ID credential (opt-in) | macOS keychain, biometrics-gated, ThisDeviceOnly | yes, protected | Master password behind the Secure Enclave |
+| Encrypted vault | `~/.config/Bitwarden CLI/data.json` | encrypted | Managed by **`bw`**, not bwenv |
 
-- **Pro-Projekt-`bwenv.yaml`** ist *nicht* global — sie liegt im Projektordner und enthält nur
-  Item-*Referenzen* (keine Werte), ist also gefahrlos commit-bar.
-- **macOS-Detail:** `$XDG_RUNTIME_DIR` fehlt standardmäßig → Fallback `~/.bwenv/` mit `0700`.
-  Config folgt `~/.config/bwenv` (CLI-Konvention), respektiert aber `$XDG_CONFIG_HOME`.
-
----
-
-## 7. Sicherheitsanforderungen
-
-- **Master-Passwort:** nur No-Echo-Prompt (`golang.org/x/term`) beim `bwenv unlock`, oder
-  `bw unlock --passwordenv` mit einer von bwenv gesetzten, sofort gelöschten Env-Var. Nie als
-  CLI-Arg (→ `ps`), nie geloggt.
-- **Session-Key:** lebt im Agent-Speicher hinter `0600`-Socket. Nicht in Config, History, Env-Dateien.
-- **Agent-Socket:** `0600`, Owner-only → ersetzt auth-losen `bw serve`-Port.
-- **`bw serve` (vom Agent gestartet):** bind nur `127.0.0.1`, ephemerer Port, Teardown per `defer`.
-- **Prozess-Env-Sichtbarkeit:** Env-Vars sind unter `/proc/<pid>/environ` für den Owner (und root)
-  lesbar — fundamentale Grenze *jeder* Env-Injection (Teller, bws, direnv identisch). Wird ehrlich
-  dokumentiert. `syscall.Exec` vermeidet den bwenv-Zwischenprozess.
-- **Core Dumps:** `RLIMIT_CORE=0` in Agent und Runner, bevor Secrets im Speicher liegen.
-- **Redaction:** zentraler Layer ersetzt bekannte Secret-Werte in *allen* Ausgaben/Fehlern durch `***`.
-- **Trust:** Auto-Load nur für per `bwenv allow` freigegebene Verzeichnisse.
-- **Touch-ID-Credential:** ThisDeviceOnly, nicht iCloud-gesynct, Secure Enclave.
-- **Go-Realität:** Speicher-Zeroization ist mit Go-GC nicht garantiert — dokumentierte Limitierung.
+- **The per-project `bwenv.yaml`** is *not* global — it lives in the project directory and contains
+  only item *references* (no values), so it is safe to commit.
+- **macOS detail:** `$XDG_RUNTIME_DIR` is missing by default → fallback `~/.bwenv/` with `0700`.
+  The config follows `~/.config/bwenv` (CLI convention) but respects `$XDG_CONFIG_HOME`.
 
 ---
 
-## 8. Roadmap (Meilensteine, Aufwand, Abnahme)
+## 7. Security requirements
 
-| Phase | Inhalt | Aufwand | Abnahmekriterium |
+- **Master password:** only a no-echo prompt (`golang.org/x/term`) on `bwenv unlock`, or
+  `bw unlock --passwordenv` with an env var set by bwenv and deleted immediately. Never as a
+  CLI arg (→ `ps`), never logged.
+- **Session key:** lives in agent memory behind the `0600` socket. Not in config, history, or env files.
+- **Agent socket:** `0600`, owner-only → replaces the unauthenticated `bw serve` port.
+- **`bw serve` (started by the agent):** binds only to `127.0.0.1`, ephemeral port, teardown via `defer`.
+- **Process env visibility:** env vars are readable by the owner (and root) under
+  `/proc/<pid>/environ` — a fundamental limit of *any* env injection (Teller, bws, direnv alike).
+  Documented honestly. `syscall.Exec` avoids the intermediate bwenv process.
+- **Core dumps:** `RLIMIT_CORE=0` in agent and runner before secrets are in memory.
+- **Redaction:** a central layer replaces known secret values with `***` in *all* output/errors.
+- **Trust:** auto-load only for directories allowed via `bwenv allow`.
+- **Touch ID credential:** ThisDeviceOnly, not synced to iCloud, Secure Enclave.
+- **Go reality:** memory zeroization is not guaranteed with Go's GC — documented limitation.
+
+---
+
+## 8. Roadmap (milestones, effort, acceptance)
+
+| Phase | Content | Effort | Acceptance criterion |
 |---|---|---|---|
-| **0 Scaffold** | Go-Modul, cobra-Skelett, CI (build/vet/`golangci-lint`/test), goreleaser | 2–3 h | `bwenv --help` läuft, CI grün |
-| **1 Provider** | `bw serve`-Lifecycle + Session-Unlock + ein Item holen | ~1 Tag | `bwenv show` listet 1 Item maskiert gg. echte Vaultwarden |
-| **2 Config+Resolver** | YAML-Parser + Mapping (name/id/field + bulk folder) | 0,5–1 Tag | Config mit 3 Mappings → korrekte EnvMap (seeded Vault) |
-| **3 run** | Env-Injection, Runner, Signal-Forwarding, Exit-Code | ~1 Tag | `bwenv run -- printenv` zeigt Vars; Exit-Code & Ctrl-C durchgereicht |
-| **4 Agent** | Unix-Socket, Session-Hold, `unlock`/`lock`, Auto-Lock-TTL | 1,5–2 Tage | 2 Terminals laden ohne erneutes Unlock; `lock` → Hook lädt nichts |
-| **5 Shell-Integration** | `hook zsh`, chpwd load/unload, `global`, `allow`/Trust, Failsafe-Timeout | 1–1,5 Tage | Auto-Load im erlaubten Dir; offline/locked → Shell startet sauber |
-| **6 Output+Redaction** | `sh`/`export`-Format, `show`-Masking, Fehler-Redaction | 0,5 Tag | `eval "$(bwenv sh)"` funktioniert; kein Klartext in show/Fehlern |
-| **7 Touch ID** | Keychain-Enrollment, biometrischer Unlock, Fallback, Build-Tags | ~1 Tag | `--enroll-touchid` → danach Unlock per Touch-ID-Tap; Linux-Build unberührt |
-| **8 Hardening** | Socket-`0600`, `RLIMIT_CORE=0`, `syscall.Exec`, ephemerer Port | 0,5–1 Tag | Security-Checkliste besteht; kein Secret in `ps`/History/Logs |
-| **9 MVP-Release** | README, goreleaser-Release, Integrationstest gg. dockerisierte Vaultwarden | ~1 Tag | `go install`-bares Binary; CI-Integrationstest grün |
+| **0 Scaffold** | Go module, cobra skeleton, CI (build/vet/`golangci-lint`/test), goreleaser | 2–3 h | `bwenv --help` runs, CI green |
+| **1 Provider** | `bw serve` lifecycle + session unlock + fetch one item | ~1 day | `bwenv show` lists 1 item masked against a real Vaultwarden |
+| **2 Config+resolver** | YAML parser + mapping (name/id/field + bulk folder) | 0.5–1 day | Config with 3 mappings → correct EnvMap (seeded vault) |
+| **3 run** | Env injection, runner, signal forwarding, exit code | ~1 day | `bwenv run -- printenv` shows vars; exit code & Ctrl-C passed through |
+| **4 Agent** | Unix socket, session hold, `unlock`/`lock`, auto-lock TTL | 1.5–2 days | 2 terminals load without another unlock; `lock` → hook loads nothing |
+| **5 Shell integration** | `hook zsh`, chpwd load/unload, `global`, `allow`/trust, failsafe timeout | 1–1.5 days | Auto-load in an allowed dir; offline/locked → shell starts cleanly |
+| **6 Output+redaction** | `sh`/`export` format, `show` masking, error redaction | 0.5 day | `eval "$(bwenv sh)"` works; no plaintext in show/errors |
+| **7 Touch ID** | Keychain enrollment, biometric unlock, fallback, build tags | ~1 day | `--enroll-touchid` → then unlock via Touch ID tap; Linux build unaffected |
+| **8 Hardening** | Socket `0600`, `RLIMIT_CORE=0`, `syscall.Exec`, ephemeral port | 0.5–1 day | Security checklist passes; no secret in `ps`/history/logs |
+| **9 MVP release** | README, goreleaser release, integration test against dockerized Vaultwarden | ~1 day | Binary installable via `go install`; CI integration test green |
 
-**MVP-Summe: ~8–10 Personentage** (Agent, Shell-Integration und Touch ID sind der Aufpreis
-ggü. der schlanken Variante).
+**MVP total: ~8–10 person-days** (agent, shell integration, and Touch ID are the extra cost over
+the lean variant).
 
-**Spätere Phasen (nicht MVP):** `redact`, `scan`, Multi-Provider (weitere Backends), Caching-TTL,
-**Variante-B-Provider** (native Krypto).
+**Later phases (not MVP):** `redact`, `scan`, multi-provider (more backends), caching TTL,
+**variant B provider** (native crypto).
 
 ---
 
-## 9. Risiken & Mitigation
+## 9. Risks & mitigation
 
-| Risiko | Mitigation |
+| Risk | Mitigation |
 |---|---|
-| `bw`-CLI Breaking Changes / Version-Drift | Beim Start `bw --version` prüfen + `serve`-Feature-Detection; getestete Version in README pinnen |
-| Vaultwarden ≠ bitwarden.com API | Integrationstests laufen **gegen Vaultwarden**, nicht nur Cloud |
-| `bw serve` ohne Auth | Agent kapselt es hinter `0600`-Socket; ephemerer Port, kurze Lebensdauer |
-| Session-Expiry mitten im `run` | 401 erkennen, einmal re-unlock-Prompt, sonst klarer Fehler |
-| Shell-Hook blockiert Terminal | Harter Timeout (300 ms) + exit 0 bei jedem Fehler |
-| Fremde `bwenv.yaml` löst Vault-Zugriff aus | Trust-Allowlist (`bwenv allow`) |
-| Touch-ID-Credential kompromittiert | ThisDeviceOnly + Secure Enclave + biometryCurrentSet (invalidiert bei Biometrie-Änderung) |
-| Variante-B-Krypto-Fehler (später) | Gegen Vaultwarden-Testvektoren + Cross-Check mit `bw`-Output verifizieren, bevor Default |
+| `bw` CLI breaking changes / version drift | Check `bw --version` at startup + `serve` feature detection; pin the tested version in the README |
+| Vaultwarden ≠ bitwarden.com API | Integration tests run **against Vaultwarden**, not just the cloud |
+| `bw serve` without auth | The agent encapsulates it behind a `0600` socket; ephemeral port, short lifetime |
+| Session expiry in the middle of `run` | Detect 401, prompt for re-unlock once, otherwise a clear error |
+| Shell hook blocks the terminal | Hard timeout (300 ms) + exit 0 on any error |
+| Someone else's `bwenv.yaml` triggers vault access | Trust allowlist (`bwenv allow`) |
+| Touch ID credential compromised | ThisDeviceOnly + Secure Enclave + biometryCurrentSet (invalidated when biometrics change) |
+| Variant B crypto bugs (later) | Verify against Vaultwarden test vectors + cross-check with `bw` output before making it the default |
 
 ---
 
-## 10. Testkonzept (ohne echte Vault-Daten in CI)
+## 10. Test concept (no real vault data in CI)
 
-- **Unit:** Provider-Interface mocken → Resolver/Runner/Formatter/Agent-Protokoll komplett ohne
-  echten Vault testbar. Golden-Files für `sh`/`show`-Ausgabe.
-- **Integration:** GitHub-Actions-**Service-Container** mit `vaultwarden/server`. Seed-Skript legt
-  Test-Account + Items an (via `bw` gegen die lokale Instanz). Tests fahren echten
-  `login → unlock → run`-Flow. Keine echten Secrets, alles ephemer.
-- **Failsafe-Tests:** Server offline / Agent aus / locked → `bwenv export` gibt nichts aus, exit 0,
-  innerhalb Timeout.
-- **Touch ID:** nicht in CI automatisierbar (Hardware) → manuelle Abnahme + gemocktes
-  Keychain-Interface für Unit-Tests der Enrollment-Logik.
+- **Unit:** mock the provider interface → resolver/runner/formatter/agent protocol fully testable
+  without a real vault. Golden files for `sh`/`show` output.
+- **Integration:** GitHub Actions **service container** with `vaultwarden/server`. A seed script
+  creates a test account + items (via `bw` against the local instance). Tests run the real
+  `login → unlock → run` flow. No real secrets, everything ephemeral.
+- **Failsafe tests:** server offline / agent down / locked → `bwenv export` prints nothing, exit 0,
+  within the timeout.
+- **Touch ID:** cannot be automated in CI (hardware) → manual acceptance + a mocked keychain
+  interface for unit tests of the enrollment logic.
 
 ---
 
-## 11. Offene Punkte für die Umsetzung
+## 11. Open points for the implementation
 
-- Endgültiger Tool-Name (`bwenv` bestätigt).
-- Lizenz (MIT/Apache-2.0?) — aktuell TBD.
-- `syscall.Exec` vs. `exec.Command` als Default im Runner (Signal-Handling-Abwägung).
-- Idle-TTL-Default des Agents (Startwert 15 min) — konfigurierbar.
-- Go-Keychain-Bibliothek für biometrie-gated Zugriff (`keybase/go-keychain` vs. eigener cgo-Wrapper).
+- Final tool name (`bwenv` confirmed).
+- License (MIT/Apache-2.0?) — currently TBD.
+- `syscall.Exec` vs. `exec.Command` as the default in the runner (signal handling trade-off).
+- Idle TTL default of the agent (starting value 15 min) — configurable.
+- Go keychain library for biometrics-gated access (`keybase/go-keychain` vs. our own cgo wrapper).

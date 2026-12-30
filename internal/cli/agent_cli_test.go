@@ -13,8 +13,8 @@ import (
 	"github.com/rleusmann/bwenv/internal/provider"
 )
 
-// startCLITestAgent startet einen Agent auf einem kurzen Temp-Socket und
-// setzt BWENV_AGENT_SOCKET darauf.
+// startCLITestAgent starts an agent on a short temp socket and
+// points BWENV_AGENT_SOCKET at it.
 func startCLITestAgent(t *testing.T) *agent.Client {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "bwc")
@@ -26,10 +26,10 @@ func startCLITestAgent(t *testing.T) *agent.Client {
 
 	open := func(_ context.Context, password string) (provider.Provider, func(), error) {
 		if password != "correct horse" {
-			return nil, nil, errors.New("falsches Master-Passwort")
+			return nil, nil, errors.New("wrong master password")
 		}
 		return &fakeProv{values: map[string]string{
-			"app/password": "geheim",
+			"app/password": "topsecret",
 			"app/username": "user1",
 		}}, func() {}, nil
 	}
@@ -45,12 +45,12 @@ func startCLITestAgent(t *testing.T) *agent.Client {
 	return agent.NewAgentClient(sock)
 }
 
-// failingOpenProvider stellt sicher, dass der Direktpfad NICHT benutzt wird.
+// failingOpenProvider makes sure the direct path is NOT used.
 func failingOpenProvider(t *testing.T) {
 	t.Helper()
 	orig := openProvider
 	openProvider = func(context.Context, *config.Config, bool) (provider.Provider, func(), error) {
-		return nil, nil, errors.New("direktpfad darf nicht verwendet werden")
+		return nil, nil, errors.New("direct path must not be used")
 	}
 	t.Cleanup(func() { openProvider = orig })
 }
@@ -76,7 +76,7 @@ func TestResolvePrefersRunningAgent(t *testing.T) {
 		t.Fatalf("exit=%d stderr=%q", code, stderr)
 	}
 	if !strings.Contains(out, "FOO") || !strings.Contains(out, "BAR") {
-		t.Errorf("show über Agent lieferte %q", out)
+		t.Errorf("show via agent returned %q", out)
 	}
 }
 
@@ -91,18 +91,18 @@ func TestUnlockUnlocksRunningAgent(t *testing.T) {
 	}
 	st, err := ag.Status(context.Background())
 	if err != nil || st != "unlocked" {
-		t.Errorf("Agent-Status = %q, %v", st, err)
+		t.Errorf("agent status = %q, %v", st, err)
 	}
 }
 
 func TestUnlockWrongPasswordFails(t *testing.T) {
 	inProjectDir(t, testYAML)
 	startCLITestAgent(t)
-	withPassword(t, "falsch")
+	withPassword(t, "wrong")
 
 	_, _, code := execute("unlock")
 	if code == 0 {
-		t.Fatal("unlock mit falschem Passwort: Fehler erwartet")
+		t.Fatal("unlock with wrong password: expected error")
 	}
 }
 
@@ -140,10 +140,10 @@ func TestAgentStatusWithoutAgent(t *testing.T) {
 
 	out, _, code := execute("agent", "status")
 	if code != 0 {
-		t.Fatalf("agent status ohne Agent muss exit 0 liefern, war %d", code)
+		t.Fatalf("agent status without an agent must exit 0, got %d", code)
 	}
-	if !strings.Contains(out, "kein agent") {
-		t.Errorf("agent status = %q, want Hinweis 'kein agent'", out)
+	if !strings.Contains(out, "no agent") {
+		t.Errorf("agent status = %q, want hint 'no agent'", out)
 	}
 }
 
@@ -155,9 +155,9 @@ func TestAgentStopCommand(t *testing.T) {
 		t.Fatalf("agent stop: exit=%d", code)
 	}
 	if ag.Available(context.Background()) {
-		// Shutdown ist asynchron — kurz warten passiert im Command; hier
-		// reicht die Prüfung, dass Stop akzeptiert wurde.
-		t.Log("Agent noch erreichbar (asynchroner Shutdown)")
+		// Shutdown is asynchronous — the command waits briefly; here it
+		// is enough to check that stop was accepted.
+		t.Log("agent still reachable (asynchronous shutdown)")
 	}
 }
 
@@ -175,24 +175,24 @@ func TestSyncCommand(t *testing.T) {
 }
 
 func TestSyncCommandWithoutAgent(t *testing.T) {
-	inProjectDir(t, testYAML) // Socket zeigt auf toten Pfad
+	inProjectDir(t, testYAML) // socket points to a dead path
 
 	_, stderr, code := execute("sync")
 	if code == 0 {
-		t.Fatal("sync ohne Agent muss fehlschlagen")
+		t.Fatal("sync without an agent must fail")
 	}
 	if !strings.Contains(stderr, "bwenv unlock") {
-		t.Errorf("Fehlermeldung ohne Hinweis auf bwenv unlock: %q", stderr)
+		t.Errorf("error message does not mention bwenv unlock: %q", stderr)
 	}
 }
 
 func TestExportSilentFailsafeWithLockedAgent(t *testing.T) {
 	inProjectDir(t, testYAML)
-	startCLITestAgent(t) // bleibt gesperrt
+	startCLITestAgent(t) // stays locked
 	failingOpenProvider(t)
 
 	out, _, code := execute("export", "--silent")
 	if code != 0 || out != "" {
-		t.Fatalf("Failsafe verletzt: exit=%d out=%q", code, out)
+		t.Fatalf("failsafe violated: exit=%d out=%q", code, out)
 	}
 }

@@ -14,14 +14,14 @@ import (
 	"github.com/rleusmann/bwenv/internal/credstore"
 )
 
-// mockStore ist ein credstore.Store für Tests.
+// mockStore is a credstore.Store for tests.
 type mockStore struct {
 	available bool
-	secret    string // "" = nicht enrolled
+	secret    string // "" = not enrolled
 	enrollErr error
 	retErr    error
 
-	enrolledWith string // was Enroll bekam
+	enrolledWith string // what Enroll received
 	retrieved    bool
 	erased       bool
 }
@@ -62,13 +62,13 @@ func withMockStore(t *testing.T, m *mockStore) {
 	t.Cleanup(func() { newCredStore = orig })
 }
 
-// readPassword darf im Touch-ID-Pfad nie aufgerufen werden.
+// readPassword must never be called on the Touch ID path.
 func forbidPasswordPrompt(t *testing.T) {
 	t.Helper()
 	orig := readPassword
 	readPassword = func(string) (string, error) {
-		t.Error("readPassword wurde aufgerufen, obwohl Touch ID greifen muss")
-		return "", errors.New("kein Prompt erlaubt")
+		t.Error("readPassword was called although Touch ID should have been used")
+		return "", errors.New("no prompt allowed")
 	}
 	t.Cleanup(func() { readPassword = orig })
 }
@@ -85,27 +85,27 @@ func TestEnrollTouchIDVerifiesAndStoresPassword(t *testing.T) {
 		t.Fatalf("enroll: exit=%d stderr=%q", code, stderr)
 	}
 	if m.enrolledWith != "correct horse" {
-		t.Errorf("Enroll bekam %q, want das verifizierte Master-Passwort", m.enrolledWith)
+		t.Errorf("Enroll received %q, want the verified master password", m.enrolledWith)
 	}
 	st, _ := ag.Status(context.Background())
 	if st != "unlocked" {
-		t.Errorf("Agent nach Enrollment nicht entsperrt: %q", st)
+		t.Errorf("agent not unlocked after enrollment: %q", st)
 	}
 }
 
 func TestEnrollTouchIDWrongPasswordNotStored(t *testing.T) {
 	inProjectDir(t, testYAML)
 	startCLITestAgent(t)
-	withPassword(t, "falsch")
+	withPassword(t, "wrong")
 	m := &mockStore{available: true}
 	withMockStore(t, m)
 
 	_, _, code := execute("unlock", "--enroll-touchid")
 	if code == 0 {
-		t.Fatal("Enrollment mit falschem Passwort muss fehlschlagen")
+		t.Fatal("enrollment with a wrong password must fail")
 	}
 	if m.enrolledWith != "" {
-		t.Error("falsches Passwort darf nicht in der Keychain landen")
+		t.Error("a wrong password must not end up in the keychain")
 	}
 }
 
@@ -117,10 +117,10 @@ func TestEnrollTouchIDUnavailablePlatform(t *testing.T) {
 
 	_, stderr, code := execute("unlock", "--enroll-touchid")
 	if code == 0 {
-		t.Fatal("Enrollment ohne Touch-ID-Support muss fehlschlagen")
+		t.Fatal("enrollment without Touch ID support must fail")
 	}
 	if !strings.Contains(stderr, "Touch ID") {
-		t.Errorf("Fehlermeldung ohne Touch-ID-Hinweis: %q", stderr)
+		t.Errorf("error message does not mention Touch ID: %q", stderr)
 	}
 }
 
@@ -136,11 +136,11 @@ func TestUnlockUsesTouchIDWhenEnrolled(t *testing.T) {
 		t.Fatalf("unlock: exit=%d stderr=%q", code, stderr)
 	}
 	if !m.retrieved {
-		t.Error("Retrieve (Touch ID) wurde nicht verwendet")
+		t.Error("Retrieve (Touch ID) was not used")
 	}
 	st, _ := ag.Status(context.Background())
 	if st != "unlocked" {
-		t.Errorf("Agent-Status = %q, want unlocked", st)
+		t.Errorf("agent status = %q, want unlocked", st)
 	}
 }
 
@@ -157,7 +157,7 @@ func TestUnlockFallsBackToPromptWhenTouchIDFails(t *testing.T) {
 	}
 	st, _ := ag.Status(context.Background())
 	if st != "unlocked" {
-		t.Errorf("Fallback-Prompt hat nicht entsperrt: %q", st)
+		t.Errorf("fallback prompt did not unlock: %q", st)
 	}
 }
 
@@ -165,21 +165,21 @@ func TestUnlockIgnoresStoreWhenNotEnrolled(t *testing.T) {
 	inProjectDir(t, testYAML)
 	ag := startCLITestAgent(t)
 	withPassword(t, "correct horse")
-	m := &mockStore{available: true} // nicht enrolled
+	m := &mockStore{available: true} // not enrolled
 	withMockStore(t, m)
 
 	_, _, code := execute("unlock")
 	if code != 0 {
-		t.Fatal("unlock ohne Enrollment muss per Prompt funktionieren")
+		t.Fatal("unlock without enrollment must work via prompt")
 	}
 	st, _ := ag.Status(context.Background())
 	if st != "unlocked" {
-		t.Errorf("Agent-Status = %q", st)
+		t.Errorf("agent status = %q", st)
 	}
 }
 
-// Nicht nur `unlock`: auch implizites Entsperren (run, show, export) muss
-// Touch ID nutzen.
+// Not just `unlock`: implicit unlocking (run, show, export) must use
+// Touch ID as well.
 func TestRunUsesTouchIDWhenAgentLocked(t *testing.T) {
 	inProjectDir(t, testYAML)
 	ag := startCLITestAgent(t)
@@ -193,11 +193,11 @@ func TestRunUsesTouchIDWhenAgentLocked(t *testing.T) {
 		t.Fatalf("run: exit=%d stderr=%q", code, stderr)
 	}
 	if !m.retrieved {
-		t.Error("Retrieve (Touch ID) wurde nicht verwendet")
+		t.Error("Retrieve (Touch ID) was not used")
 	}
 	st, _ := ag.Status(context.Background())
 	if st != "unlocked" {
-		t.Errorf("Agent-Status = %q, want unlocked", st)
+		t.Errorf("agent status = %q, want unlocked", st)
 	}
 }
 
@@ -214,11 +214,11 @@ func TestRunFallsBackToPromptWhenTouchIDFails(t *testing.T) {
 		t.Fatalf("run: exit=%d stderr=%q", code, stderr)
 	}
 	if !m.retrieved {
-		t.Error("Touch ID wurde vor dem Prompt nicht versucht")
+		t.Error("Touch ID was not tried before the prompt")
 	}
 }
 
-// Silent-Pfad (Shell-Start) darf nie einen Touch-ID-Dialog auslösen.
+// The silent path (shell startup) must never trigger a Touch ID dialog.
 func TestSilentExportNeverTriggersTouchID(t *testing.T) {
 	inProjectDir(t, testYAML)
 	startCLITestAgent(t)
@@ -231,14 +231,14 @@ func TestSilentExportNeverTriggersTouchID(t *testing.T) {
 		t.Fatalf("export --silent: exit=%d", code)
 	}
 	if _, err := resolveProject(context.Background(), false); err == nil {
-		t.Error("gesperrter Vault ohne Prompt-Erlaubnis: Fehler erwartet")
+		t.Error("locked vault without prompt permission: expected error")
 	}
 	if m.retrieved {
-		t.Error("Touch ID wurde trotz allowPrompt=false ausgelöst")
+		t.Error("Touch ID was triggered despite allowPrompt=false")
 	}
 }
 
-// runFakeBw emuliert einen gesperrten `bw serve --hostname H --port P`.
+// runFakeBw emulates a locked `bw serve --hostname H --port P`.
 func runFakeBw() {
 	var host, port string
 	for i, a := range os.Args[:len(os.Args)-1] {
@@ -265,8 +265,8 @@ func runFakeBw() {
 	_ = srv.ListenAndServe()
 }
 
-// Ohne laufenden Agent geht der Weg direkt über `bw serve` — auch dort
-// muss Touch ID vor dem Passwort-Prompt kommen.
+// Without a running agent, bwenv talks to `bw serve` directly — there,
+// too, Touch ID must come before the password prompt.
 func TestOpenProviderWithoutAgentUsesTouchID(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -288,6 +288,6 @@ func TestOpenProviderWithoutAgentUsesTouchID(t *testing.T) {
 	}
 	cleanup()
 	if !m.retrieved {
-		t.Error("Retrieve (Touch ID) wurde nicht verwendet")
+		t.Error("Retrieve (Touch ID) was not used")
 	}
 }
