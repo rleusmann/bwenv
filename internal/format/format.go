@@ -1,5 +1,5 @@
-// Package format erzeugt Shell-Ausgaben (export/unset), maskierte
-// Anzeigen und redigiert Secret-Werte aus Fehlermeldungen.
+// Package format produces shell output (export/unset) and masked
+// listings, and redacts secret values from error messages.
 package format
 
 import (
@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-// ShellExports rendert deterministisch sortierte, POSIX-korrekt gequotete
-// export-Statements (gültig für sh und zsh).
+// ShellExports renders deterministically sorted, POSIX-quoted export
+// statements (valid for sh and zsh).
 func ShellExports(env map[string]string) (string, error) {
 	names := sortedNames(env)
 	var b strings.Builder
 	for _, name := range names {
 		if !validName(name) {
-			return "", fmt.Errorf("ungültiger Variablenname: %q", name)
+			return "", fmt.Errorf("invalid variable name: %q", name)
 		}
 		b.WriteString("export ")
 		b.WriteString(name)
@@ -26,8 +26,8 @@ func ShellExports(env map[string]string) (string, error) {
 	return b.String(), nil
 }
 
-// Unsets rendert ein unset-Statement für alle Variablen (für den
-// direnv-Stil-Unload beim Verlassen eines Verzeichnisses).
+// Unsets renders one unset statement for all variables (for the
+// direnv-style unload when leaving a directory).
 func Unsets(env map[string]string) string {
 	names := sortedNames(env)
 	if len(names) == 0 {
@@ -36,7 +36,7 @@ func Unsets(env map[string]string) string {
 	return "unset " + strings.Join(names, " ") + "\n"
 }
 
-// Masked rendert Variablennamen mit maskierten Werten.
+// Masked renders variable names with masked values.
 func Masked(env map[string]string) string {
 	names := sortedNames(env)
 	var b strings.Builder
@@ -47,7 +47,7 @@ func Masked(env map[string]string) string {
 	return b.String()
 }
 
-// singleQuote quotet s für POSIX-Shells: '…' mit '\” für eingebettete Quotes.
+// singleQuote quotes s for POSIX shells: '…' with '\” for embedded quotes.
 func singleQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
@@ -78,16 +78,16 @@ func sortedNames(env map[string]string) []string {
 	return names
 }
 
-// Redactor ersetzt bekannte Secret-Werte in Texten durch ***.
+// Redactor replaces known secret values in text with ***.
 type Redactor struct {
 	values []string
 }
 
-// minRedactLen: kürzere Werte werden nicht redigiert, weil sie sonst
-// beliebigen Text zerstückeln (z. B. eine einstellige Portnummer).
+// minRedactLen: shorter values are not redacted, because they would
+// shred arbitrary text (e.g. a single-digit port number).
 const minRedactLen = 4
 
-// NewRedactor baut einen Redactor über die gegebenen Secret-Werte.
+// NewRedactor builds a Redactor for the given secret values.
 func NewRedactor(values []string) *Redactor {
 	kept := make([]string, 0, len(values))
 	for _, v := range values {
@@ -95,12 +95,12 @@ func NewRedactor(values []string) *Redactor {
 			kept = append(kept, v)
 		}
 	}
-	// Längere Werte zuerst, damit Teilstrings sauber ersetzt werden.
+	// Longer values first, so substrings are replaced cleanly.
 	sort.Slice(kept, func(i, j int) bool { return len(kept[i]) > len(kept[j]) })
 	return &Redactor{values: kept}
 }
 
-// Redact ersetzt alle bekannten Werte in s durch ***.
+// Redact replaces all known values in s with ***.
 func (r *Redactor) Redact(s string) string {
 	for _, v := range r.values {
 		s = strings.ReplaceAll(s, v, "***")

@@ -12,22 +12,22 @@ import (
 func TestRunInjectsEnv(t *testing.T) {
 	var out bytes.Buffer
 	code, err := Run(context.Background(), []string{"sh", "-c", `printf '%s' "$BWENV_TEST_VAR"`}, Options{
-		Env:    map[string]string{"BWENV_TEST_VAR": "geheim-123"},
+		Env:    map[string]string{"BWENV_TEST_VAR": "topsecret-123"},
 		Stdout: &out,
 	})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if code != 0 {
-		t.Fatalf("Exit-Code = %d, want 0", code)
+		t.Fatalf("exit code = %d, want 0", code)
 	}
-	if out.String() != "geheim-123" {
-		t.Errorf("Ausgabe = %q, want geheim-123", out.String())
+	if out.String() != "topsecret-123" {
+		t.Errorf("output = %q, want topsecret-123", out.String())
 	}
 }
 
 func TestRunInheritsParentEnv(t *testing.T) {
-	t.Setenv("BWENV_PARENT_VAR", "vom-parent")
+	t.Setenv("BWENV_PARENT_VAR", "from-parent")
 	var out bytes.Buffer
 	code, err := Run(context.Background(), []string{"sh", "-c", `printf '%s' "$BWENV_PARENT_VAR"`}, Options{
 		Stdout: &out,
@@ -35,23 +35,23 @@ func TestRunInheritsParentEnv(t *testing.T) {
 	if err != nil || code != 0 {
 		t.Fatalf("Run: code=%d err=%v", code, err)
 	}
-	if out.String() != "vom-parent" {
-		t.Errorf("Ausgabe = %q, want vom-parent (geerbte Env fehlt)", out.String())
+	if out.String() != "from-parent" {
+		t.Errorf("output = %q, want from-parent (inherited env is missing)", out.String())
 	}
 }
 
 func TestRunInjectedEnvOverridesParent(t *testing.T) {
-	t.Setenv("BWENV_TEST_VAR", "alt")
+	t.Setenv("BWENV_TEST_VAR", "old")
 	var out bytes.Buffer
 	_, err := Run(context.Background(), []string{"sh", "-c", `printf '%s' "$BWENV_TEST_VAR"`}, Options{
-		Env:    map[string]string{"BWENV_TEST_VAR": "neu"},
+		Env:    map[string]string{"BWENV_TEST_VAR": "new"},
 		Stdout: &out,
 	})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if out.String() != "neu" {
-		t.Errorf("Ausgabe = %q, want neu (Injektion muss Parent-Env überschreiben)", out.String())
+	if out.String() != "new" {
+		t.Errorf("output = %q, want new (injection must override the parent env)", out.String())
 	}
 }
 
@@ -61,14 +61,14 @@ func TestRunExitCodePassthrough(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	if code != 3 {
-		t.Errorf("Exit-Code = %d, want 3", code)
+		t.Errorf("exit code = %d, want 3", code)
 	}
 }
 
 func TestRunCommandNotFound(t *testing.T) {
-	_, err := Run(context.Background(), []string{"/gibt/es/nicht"}, Options{})
+	_, err := Run(context.Background(), []string{"/does/not/exist"}, Options{})
 	if err == nil {
-		t.Fatal("Fehler für nicht existierendes Kommando erwartet")
+		t.Fatal("expected error for a nonexistent command")
 	}
 }
 
@@ -85,19 +85,19 @@ func TestRunForwardsSignals(t *testing.T) {
 			Options{Signals: sigCh})
 	}()
 
-	// Dem Kind Zeit geben, den Trap zu installieren.
+	// Give the child time to install the trap.
 	time.Sleep(300 * time.Millisecond)
 	sigCh <- syscall.SIGTERM
 
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Runner hat SIGTERM nicht weitergeleitet (Timeout)")
+		t.Fatal("runner did not forward SIGTERM (timeout)")
 	}
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if code != 42 {
-		t.Errorf("Exit-Code = %d, want 42 (Trap im Kind)", code)
+		t.Errorf("exit code = %d, want 42 (trap in the child)", code)
 	}
 }

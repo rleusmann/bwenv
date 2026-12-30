@@ -1,6 +1,6 @@
-// Package agent implementiert den bwenv-Agent (ssh-agent-Stil): ein
-// langlebiger Prozess hält die entsperrte Vault-Session im RAM und
-// beantwortet Resolve-Anfragen über einen Unix-Socket (0600).
+// Package agent implements the bwenv agent (ssh-agent style): a
+// long-lived process keeps the unlocked vault session in RAM and
+// answers resolve requests over a Unix socket (0600).
 package agent
 
 import (
@@ -17,11 +17,11 @@ import (
 	"github.com/rleusmann/bwenv/internal/provider"
 )
 
-// OpenBackend öffnet das Secret-Backend mit dem Master-Passwort
-// (produktiv: bw serve starten + entsperren).
+// OpenBackend opens the secret backend with the master password
+// (in production: start bw serve and unlock it).
 type OpenBackend func(ctx context.Context, password string) (provider.Provider, func(), error)
 
-// request ist eine Client-Anfrage an den Agent.
+// request is a client request to the agent.
 type request struct {
 	Op       string               `json:"op"` // unlock|resolve|fetch_folder|status|lock|stop
 	Password string               `json:"password,omitempty"`
@@ -29,7 +29,7 @@ type request struct {
 	Folder   string               `json:"folder,omitempty"`
 }
 
-// response ist die Antwort des Agents.
+// response is the agent's reply.
 type response struct {
 	OK      bool              `json:"ok"`
 	Error   string            `json:"error,omitempty"`
@@ -37,7 +37,7 @@ type response struct {
 	Secrets map[string]string `json:"secrets,omitempty"`
 }
 
-// Server hält die entsperrte Session und bedient Socket-Clients.
+// Server holds the unlocked session and serves socket clients.
 type Server struct {
 	open OpenBackend
 	ttl  time.Duration
@@ -51,12 +51,12 @@ type Server struct {
 	stopOnce sync.Once
 }
 
-// NewServer erzeugt einen Agent-Server. ttl 0 = kein Auto-Lock.
+// NewServer creates an agent server. ttl 0 = no auto-lock.
 func NewServer(open OpenBackend, ttl time.Duration) *Server {
 	return &Server{open: open, ttl: ttl, stopped: make(chan struct{})}
 }
 
-// Serve bedient Verbindungen bis Shutdown. Übernimmt den Listener.
+// Serve handles connections until Shutdown. Takes ownership of the listener.
 func (s *Server) Serve(l net.Listener) error {
 	s.mu.Lock()
 	s.listener = l
@@ -80,7 +80,7 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 }
 
-// Shutdown sperrt den Vault und beendet den Accept-Loop.
+// Shutdown locks the vault and ends the accept loop.
 func (s *Server) Shutdown() error {
 	s.stopOnce.Do(func() {
 		close(s.stopped)
@@ -95,7 +95,7 @@ func (s *Server) Shutdown() error {
 	return nil
 }
 
-// Done wird geschlossen, sobald der Agent gestoppt ist.
+// Done is closed as soon as the agent has stopped.
 func (s *Server) Done() <-chan struct{} { return s.stopped }
 
 func (s *Server) ttlLoop() {
@@ -119,7 +119,7 @@ func (s *Server) ttlLoop() {
 	}
 }
 
-// lockLocked sperrt den Vault; s.mu muss gehalten werden.
+// lockLocked locks the vault; s.mu must be held.
 func (s *Server) lockLocked() {
 	if s.cleanup != nil {
 		s.cleanup()
@@ -184,7 +184,7 @@ func (s *Server) handle(req *request) response {
 		}
 		syncer, ok := backend.(interface{ Sync(context.Context) error })
 		if !ok {
-			return response{OK: false, Error: "backend unterstützt kein sync"}
+			return response{OK: false, Error: "backend does not support sync"}
 		}
 		if err := syncer.Sync(ctx); err != nil {
 			return response{OK: false, Error: err.Error()}
@@ -204,7 +204,7 @@ func (s *Server) handle(req *request) response {
 				FetchFolder(context.Context, string) (map[string]provider.Secret, error)
 			})
 			if !ok {
-				return response{OK: false, Error: "backend unterstützt keine folder-Auflösung"}
+				return response{OK: false, Error: "backend does not support folder resolution"}
 			}
 			secrets, err = ff.FetchFolder(ctx, req.Folder)
 		}
@@ -218,34 +218,34 @@ func (s *Server) handle(req *request) response {
 		return response{OK: true, Secrets: out}
 
 	default:
-		return response{OK: false, Error: fmt.Sprintf("unbekannte op %q", req.Op)}
+		return response{OK: false, Error: fmt.Sprintf("unknown op %q", req.Op)}
 	}
 }
 
-// touch liefert das Backend und aktualisiert den Idle-Zeitstempel.
+// touch returns the backend and updates the idle timestamp.
 func (s *Server) touch() (provider.Provider, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.backend == nil {
-		return nil, errors.New("vault ist gesperrt — `bwenv unlock` ausführen")
+		return nil, errors.New("vault is locked — run `bwenv unlock`")
 	}
 	s.lastUse = time.Now()
 	return s.backend, nil
 }
 
-// Listen erzeugt den Unix-Socket mit 0700-Verzeichnis und 0600-Socket
-// und ersetzt dabei stale Socket-Dateien.
+// Listen creates the Unix socket with a 0700 directory and 0600 socket,
+// replacing stale socket files.
 func Listen(path string) (net.Listener, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	// Falls ein alter Agent den Socket hinterlassen hat: prüfen, ob er lebt.
+	// If an old agent left the socket behind, check whether it is alive.
 	if _, err := os.Stat(path); err == nil {
 		conn, err := net.DialTimeout("unix", path, 500*time.Millisecond)
 		if err == nil {
 			_ = conn.Close()
-			return nil, fmt.Errorf("agent läuft bereits (%s)", path)
+			return nil, fmt.Errorf("agent is already running (%s)", path)
 		}
 		_ = os.Remove(path)
 	}
@@ -260,8 +260,8 @@ func Listen(path string) (net.Listener, error) {
 	return l, nil
 }
 
-// SocketPath liefert den Agent-Socket-Pfad: BWENV_AGENT_SOCKET-Override,
-// sonst $XDG_RUNTIME_DIR/bwenv/agent.sock, sonst ~/.bwenv/agent.sock.
+// SocketPath returns the agent socket path: the BWENV_AGENT_SOCKET override,
+// else $XDG_RUNTIME_DIR/bwenv/agent.sock, else ~/.bwenv/agent.sock.
 func SocketPath() (string, error) {
 	if p := os.Getenv("BWENV_AGENT_SOCKET"); p != "" {
 		return p, nil

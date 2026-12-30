@@ -1,4 +1,4 @@
-// Package resolver mappt Config-Einträge auf Provider-Refs und baut die EnvMap.
+// Package resolver maps config entries to provider refs and builds the EnvMap.
 package resolver
 
 import (
@@ -9,27 +9,26 @@ import (
 	"github.com/rleusmann/bwenv/internal/provider"
 )
 
-// EnvMap ist das Ergebnis der Auflösung: Env-Name → Klartext-Wert.
+// EnvMap is the result of the resolution: env name → plaintext value.
 type EnvMap map[string]string
 
-// FolderFetcher können Provider implementieren, die Bulk-Auflösung
-// per Folder unterstützen.
+// FolderFetcher can be implemented by providers that support bulk
+// resolution by folder.
 type FolderFetcher interface {
 	FetchFolder(ctx context.Context, folder string) (map[string]provider.Secret, error)
 }
 
-// Resolve löst alle entries gegen p auf. Spätere Einträge überschreiben
-// frühere (explizite Einträge können so Bulk-Ergebnisse übersteuern).
-// Im Fehlerfall wird die bis dahin aufgelöste (partielle) EnvMap mit
-// zurückgegeben, damit Aufrufer bekannte Werte aus Fehlertexten redigieren
-// können.
+// Resolve resolves all entries against p. Later entries override earlier
+// ones (so explicit entries can override bulk results). On error, the
+// (partial) EnvMap resolved so far is returned as well, so callers can
+// redact known values from error messages.
 func Resolve(ctx context.Context, p provider.Provider, entries []config.SecretEntry) (EnvMap, error) {
 	env := EnvMap{}
 	for i, e := range entries {
 		if e.From != nil {
 			ff, ok := p.(FolderFetcher)
 			if !ok {
-				return env, fmt.Errorf("eintrag %d: provider unterstützt keine from/folder-Auflösung", i)
+				return env, fmt.Errorf("entry %d: provider does not support from/folder resolution", i)
 			}
 			secrets, err := ff.FetchFolder(ctx, e.From.Folder)
 			if err != nil {

@@ -1,9 +1,9 @@
-// Package runner startet Subprozesse mit injizierten Umgebungsvariablen.
+// Package runner starts subprocesses with injected environment variables.
 //
-// Designentscheidung (Plan §11): Default ist exec.Command mit
-// Signal-Forwarding statt syscall.Exec — portabler und nötig, sobald der
-// Agent Teardown-Arbeit nach dem Kind-Exit übernimmt. Ein späterer
-// --exec-Modus (syscall.Exec, kein bwenv-Parent in ps) bleibt möglich.
+// Design decision (plan §11): the default is exec.Command with signal
+// forwarding instead of syscall.Exec — more portable, and necessary once
+// the agent does teardown work after the child exits. A later --exec
+// mode (syscall.Exec, no bwenv parent in ps) remains possible.
 package runner
 
 import (
@@ -17,24 +17,24 @@ import (
 	"syscall"
 )
 
-// Options konfiguriert einen Lauf.
+// Options configures a run.
 type Options struct {
-	Env    map[string]string // zusätzlich zur geerbten Umgebung; überschreibt sie
+	Env    map[string]string // in addition to the inherited environment; overrides it
 	Stdin  io.Reader         // default os.Stdin
 	Stdout io.Writer         // default os.Stdout
 	Stderr io.Writer         // default os.Stderr
-	// Signals ersetzt im Test die per signal.Notify abonnierten Signale.
+	// Signals replaces the signals subscribed via signal.Notify in tests.
 	Signals <-chan os.Signal
 }
 
-// Run führt argv mit injizierter Env aus, leitet SIGINT/SIGTERM ans Kind
-// weiter und liefert dessen Exit-Code.
+// Run executes argv with the injected env, forwards SIGINT/SIGTERM to the
+// child, and returns its exit code.
 func Run(ctx context.Context, argv []string, opts Options) (int, error) {
 	if len(argv) == 0 {
-		return 0, errors.New("kein Kommando angegeben")
+		return 0, errors.New("no command specified")
 	}
 
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: argv kommt bewusst vom Aufrufer (bwenv run -- <cmd>)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: argv deliberately comes from the caller (bwenv run -- <cmd>)
 	cmd.Env = mergedEnv(opts.Env)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = opts.Stdin, opts.Stdout, opts.Stderr
 	if cmd.Stdin == nil {
@@ -91,7 +91,7 @@ func Run(ctx context.Context, argv []string, opts Options) (int, error) {
 	return 0, nil
 }
 
-// mergedEnv legt extra über die geerbte Umgebung (extra gewinnt).
+// mergedEnv layers extra over the inherited environment (extra wins).
 func mergedEnv(extra map[string]string) []string {
 	if len(extra) == 0 {
 		return os.Environ()

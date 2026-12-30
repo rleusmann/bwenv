@@ -10,21 +10,21 @@ import (
 	"github.com/rleusmann/bwenv/internal/config"
 )
 
-// Beide Templates sind valide und inert: sie laden nichts, bis die
-// Platzhalter-Beispiele einkommentiert und angepasst werden.
-const localConfigTemplate = `# bwenv.yaml — Secret-Referenzen für dieses Projekt.
-# Enthält nur Item-Referenzen, niemals Werte — gefahrlos commit-bar.
-# Auto-Load im Terminal: einmal ` + "`bwenv allow`" + ` in diesem Verzeichnis.
+// Both templates are valid and inert: they load nothing until the
+// placeholder examples are uncommented and adapted.
+const localConfigTemplate = `# bwenv.yaml — secret references for this project.
+# Contains only item references, never values — safe to commit.
+# Auto-load in the terminal: run ` + "`bwenv allow`" + ` once in this directory.
 #
-# Eintrag aktivieren: Beispiel einkommentieren und "secrets: []" entfernen.
+# To activate an entry: uncomment the example and remove "secrets: []".
 #
 # secrets:
-#   # Einzelnes Secret: Item-Name (oder item_id:) + Feld.
+#   # Single secret: item name (or item_id:) + field.
 #   - env: DATABASE_URL
-#     item: "mein-item"            # exakter Item-Name im Vault
+#     item: "my-item"              # exact item name in the vault
 #     field: password              # uri | username | password | <custom-field>
 #
-#   # Bulk: jedes Custom-Field aller Items eines Folders → gleichnamige Env-Var.
+#   # Bulk: every custom field of all items in a folder → env var of the same name.
 #   - from:
 #       folder: "dev-env"
 #     strategy: field-name-as-env
@@ -33,15 +33,15 @@ version: 1
 secrets: []
 `
 
-const globalConfigTemplate = `# Globale bwenv-Config — Secrets, die in JEDER Shell verfügbar sein sollen
-# (einmal beim Shell-Init geladen, nicht pro Verzeichnis).
-# Enthält nur Item-Referenzen, niemals Werte.
+const globalConfigTemplate = `# Global bwenv config — secrets that should be available in EVERY shell
+# (loaded once at shell init, not per directory).
+# Contains only item references, never values.
 #
-# Eintrag aktivieren: Beispiel einkommentieren und "global: []" entfernen.
+# To activate an entry: uncomment the example and remove "global: []".
 #
 # global:
 #   - env: GITHUB_TOKEN
-#     item: "mein-item"            # exakter Item-Name im Vault (oder item_id:)
+#     item: "my-item"              # exact item name in the vault (or item_id:)
 #     field: password              # uri | username | password | <custom-field>
 
 version: 1
@@ -51,7 +51,7 @@ global: []
 func newInitCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Config mit Platzhaltern anlegen (./bwenv.yaml oder --global)",
+		Short: "Create a config with placeholders (./bwenv.yaml or --global)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			global, _ := cmd.Flags().GetBool("global")
 
@@ -74,21 +74,21 @@ func newInitCmd() *cobra.Command {
 			}
 
 			if _, err := os.Stat(path); err == nil {
-				return fmt.Errorf("%s existiert bereits — nichts überschrieben", path)
+				return fmt.Errorf("%s already exists — nothing overwritten", path)
 			}
 			if err := os.WriteFile(path, []byte(template), 0o600); err != nil {
 				return err
 			}
 
-			cmd.Printf("angelegt: %s\n", path)
+			cmd.Printf("created: %s\n", path)
 			if global {
-				cmd.Println("Einträge unter global: einkommentieren — geladen wird beim Shell-Init (Hook) bzw. via `bwenv export --global`.")
+				cmd.Println("Uncomment entries under global: — they are loaded at shell init (hook) or via `bwenv export --global`.")
 			} else {
-				cmd.Println("Einträge unter secrets: einkommentieren; Auto-Load mit `bwenv allow` freigeben.")
+				cmd.Println("Uncomment entries under secrets:; enable auto-load with `bwenv allow`.")
 			}
 			return nil
 		},
 	}
-	cmd.Flags().Bool("global", false, "globale Config (~/.config/bwenv/config.yaml) statt ./bwenv.yaml anlegen")
+	cmd.Flags().Bool("global", false, "create the global config (~/.config/bwenv/config.yaml) instead of ./bwenv.yaml")
 	return cmd
 }

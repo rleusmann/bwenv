@@ -19,7 +19,7 @@ import (
 func newRunCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "run -- <cmd> [args...]",
-		Short: "Secrets injizieren und Befehl starten",
+		Short: "Inject secrets and run a command",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := resolveProject(cmd.Context(), true)
@@ -47,7 +47,7 @@ func newExportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "export",
 		Aliases: []string{"sh"},
-		Short:   "Shell-Export-Statements ausgeben (für eval \"$(bwenv sh)\")",
+		Short:   "Print shell export statements (for eval \"$(bwenv sh)\")",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			silent, _ := cmd.Flags().GetBool("silent")
 			hook, _ := cmd.Flags().GetBool("hook")
@@ -55,7 +55,7 @@ func newExportCmd() *cobra.Command {
 			timeout, _ := cmd.Flags().GetDuration("timeout")
 			formatName, _ := cmd.Flags().GetString("format")
 			if formatName != "sh" && formatName != "zsh" {
-				return fmt.Errorf("unbekanntes format %q (unterstützt: sh, zsh)", formatName)
+				return fmt.Errorf("unknown format %q (supported: sh, zsh)", formatName)
 			}
 
 			ctx := cmd.Context()
@@ -65,14 +65,14 @@ func newExportCmd() *cobra.Command {
 				defer cancel()
 			}
 
-			// Hook-Modus: Load/Unload-Diff, Failsafe immer aktiv.
+			// Hook mode: load/unload diff, failsafe always on.
 			if hook {
 				cmd.Print(hookOutput(ctx))
 				return nil
 			}
 
-			// Failsafe (Plan §3.4): im Silent-Modus führt *jeder* Fehler zu
-			// leerer Ausgabe und Exit 0 — die Shell darf nie blockieren.
+			// Failsafe (plan §3.4): in silent mode *any* error yields empty
+			// output and exit 0 — the shell must never be blocked.
 			fail := func(err error) error {
 				if silent {
 					return nil
@@ -85,8 +85,8 @@ func newExportCmd() *cobra.Command {
 			if global {
 				env, err = resolveGlobal(ctx, !silent)
 			} else {
-				// Trust gilt für den Auto-Load-Pfad: export lädt nur
-				// freigegebene Verzeichnisse (direnv-Stil).
+				// Trust applies to the auto-load path: export only loads
+				// allowed directories (direnv style).
 				cwd, cwdErr := os.Getwd()
 				if cwdErr != nil {
 					return fail(cwdErr)
@@ -94,7 +94,7 @@ func newExportCmd() *cobra.Command {
 				if cfgPath, findErr := config.Find(cwd); findErr == nil {
 					dir := filepath.Dir(cfgPath)
 					if ok, _ := trust.IsAllowed(dir); !ok {
-						return fail(fmt.Errorf("%s ist nicht freigegeben — mit `bwenv allow` erlauben", dir))
+						return fail(fmt.Errorf("%s is not allowed — run `bwenv allow` to allow it", dir))
 					}
 				}
 				env, err = resolveProject(ctx, !silent)
@@ -110,18 +110,18 @@ func newExportCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().String("format", "sh", "Ausgabeformat: sh|zsh")
-	cmd.Flags().Bool("silent", false, "bei Fehlern still bleiben (exit 0)")
-	cmd.Flags().Bool("hook", false, "Hook-Modus: Load/Unload-Diff für die Shell-Integration")
-	cmd.Flags().Bool("global", false, "global:-Sektion der globalen Config laden")
-	cmd.Flags().Duration("timeout", 0, "harter Timeout, z. B. 300ms")
+	cmd.Flags().String("format", "sh", "output format: sh|zsh")
+	cmd.Flags().Bool("silent", false, "stay silent on errors (exit 0)")
+	cmd.Flags().Bool("hook", false, "hook mode: load/unload diff for the shell integration")
+	cmd.Flags().Bool("global", false, "load the global: section of the global config")
+	cmd.Flags().Duration("timeout", 0, "hard timeout, e.g. 300ms")
 	return cmd
 }
 
 func newShowCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show",
-		Short: "Geladene Variablennamen anzeigen (Werte maskiert)",
+		Short: "Show loaded variable names (values masked)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := resolveProject(cmd.Context(), true)
 			if err != nil {
@@ -144,7 +144,7 @@ func newLockCmd() *cobra.Command {
 func newAgentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "Agent-Lifecycle verwalten",
+		Short: "Manage the agent lifecycle",
 	}
 	cmd.AddCommand(newAgentRunCmd(), newAgentStatusCmd(), newAgentStopCmd())
 	return cmd
@@ -153,12 +153,12 @@ func newAgentCmd() *cobra.Command {
 func newHookCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:       "hook <shell>",
-		Short:     "Shell-Integrations-Snippet ausgeben (z. B. für .zshrc)",
+		Short:     "Print the shell integration snippet (e.g. for .zshrc)",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"zsh"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if args[0] != "zsh" {
-				return fmt.Errorf("shell %q nicht unterstützt (aktuell: zsh)", args[0])
+				return fmt.Errorf("shell %q is not supported (currently: zsh)", args[0])
 			}
 			cmd.Print(zshHookSnippet)
 			return nil
@@ -166,7 +166,7 @@ func newHookCmd() *cobra.Command {
 	}
 }
 
-// trustTargetDir liefert das Argument-Verzeichnis oder das aktuelle.
+// trustTargetDir returns the directory argument or the current directory.
 func trustTargetDir(args []string) (string, error) {
 	if len(args) == 1 {
 		return args[0], nil
@@ -177,7 +177,7 @@ func trustTargetDir(args []string) (string, error) {
 func newAllowCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "allow [dir]",
-		Short: "Verzeichnis für Auto-Load erlauben",
+		Short: "Allow auto-load for a directory",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := trustTargetDir(args)
@@ -187,7 +187,7 @@ func newAllowCmd() *cobra.Command {
 			if err := trust.Allow(dir); err != nil {
 				return err
 			}
-			cmd.Printf("erlaubt: %s\n", dir)
+			cmd.Printf("allowed: %s\n", dir)
 			return nil
 		},
 	}
@@ -196,7 +196,7 @@ func newAllowCmd() *cobra.Command {
 func newDenyCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "deny [dir]",
-		Short: "Verzeichnis für Auto-Load sperren",
+		Short: "Deny auto-load for a directory",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := trustTargetDir(args)
@@ -206,7 +206,7 @@ func newDenyCmd() *cobra.Command {
 			if err := trust.Deny(dir); err != nil {
 				return err
 			}
-			cmd.Printf("gesperrt: %s\n", dir)
+			cmd.Printf("denied: %s\n", dir)
 			return nil
 		},
 	}
@@ -215,11 +215,11 @@ func newDenyCmd() *cobra.Command {
 func newSyncCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "sync",
-		Short: "Vault-Stand vom Server holen (über den laufenden Agent)",
+		Short: "Fetch the vault state from the server (via the running agent)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, st, ok := tryAgent(cmd.Context())
 			if !ok || st != "unlocked" {
-				return fmt.Errorf("sync braucht einen entsperrten Agent — zuerst `bwenv unlock` ausführen")
+				return fmt.Errorf("sync needs an unlocked agent — run `bwenv unlock` first")
 			}
 			if err := c.Sync(cmd.Context()); err != nil {
 				return err
@@ -233,14 +233,14 @@ func newSyncCmd() *cobra.Command {
 func newConfigCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Globale bwenv-Konfiguration verwalten",
+		Short: "Manage the global bwenv configuration",
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "server <url>",
-		Short: "Vaultwarden-/Bitwarden-Endpunkt setzen (Passthrough an `bw config server`)",
+		Short: "Set the Vaultwarden/Bitwarden endpoint (passthrough to `bw config server`)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			bw := exec.CommandContext(cmd.Context(), "bw", "config", "server", args[0]) //nolint:gosec // G204: URL kommt bewusst vom User (CLI-Arg)
+			bw := exec.CommandContext(cmd.Context(), "bw", "config", "server", args[0]) //nolint:gosec // G204: the URL deliberately comes from the user (CLI arg)
 			bw.Stdout = cmd.OutOrStdout()
 			bw.Stderr = cmd.ErrOrStderr()
 			return bw.Run()

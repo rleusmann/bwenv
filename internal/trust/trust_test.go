@@ -22,7 +22,7 @@ func TestAllowThenIsAllowed(t *testing.T) {
 		t.Fatalf("IsAllowed: %v", err)
 	}
 	if ok {
-		t.Fatal("Verzeichnis darf initial nicht erlaubt sein")
+		t.Fatal("directory must not be allowed initially")
 	}
 
 	if err := Allow(dir); err != nil {
@@ -30,7 +30,7 @@ func TestAllowThenIsAllowed(t *testing.T) {
 	}
 	ok, err = IsAllowed(dir)
 	if err != nil || !ok {
-		t.Fatalf("IsAllowed nach Allow = %v, %v", ok, err)
+		t.Fatalf("IsAllowed after Allow = %v, %v", ok, err)
 	}
 }
 
@@ -46,14 +46,14 @@ func TestDenyRemovesTrust(t *testing.T) {
 	}
 	ok, _ := IsAllowed(dir)
 	if ok {
-		t.Fatal("Verzeichnis nach Deny weiterhin erlaubt")
+		t.Fatal("directory still allowed after Deny")
 	}
 }
 
 func TestDenyWithoutAllowIsNoop(t *testing.T) {
 	setup(t)
 	if err := Deny(t.TempDir()); err != nil {
-		t.Fatalf("Deny ohne Allow muss ohne Fehler durchgehen: %v", err)
+		t.Fatalf("Deny without Allow must succeed: %v", err)
 	}
 }
 
@@ -66,7 +66,7 @@ func TestTrustIsPathSpecific(t *testing.T) {
 	}
 	ok, _ := IsAllowed(b)
 	if ok {
-		t.Fatal("fremdes Verzeichnis darf nicht erlaubt sein")
+		t.Fatal("unrelated directory must not be allowed")
 	}
 }
 
@@ -79,10 +79,10 @@ func TestAllowStoreFilesContainPath(t *testing.T) {
 	}
 	entries, err := os.ReadDir(filepath.Join(cfgHome, "bwenv", "allow"))
 	if err != nil {
-		t.Fatalf("Allow-Verzeichnis fehlt: %v", err)
+		t.Fatalf("allow directory is missing: %v", err)
 	}
 	if len(entries) != 1 {
-		t.Fatalf("%d Einträge, want 1", len(entries))
+		t.Fatalf("%d entries, want 1", len(entries))
 	}
 	content, err := os.ReadFile(filepath.Join(cfgHome, "bwenv", "allow", entries[0].Name()))
 	if err != nil {
@@ -90,7 +90,7 @@ func TestAllowStoreFilesContainPath(t *testing.T) {
 	}
 	resolved, _ := filepath.EvalSymlinks(dir)
 	if string(content) != resolved+"\n" {
-		t.Errorf("Datei-Inhalt = %q, want Pfad %q", content, resolved)
+		t.Errorf("file content = %q, want path %q", content, resolved)
 	}
 }
 
@@ -107,6 +107,6 @@ func TestSymlinkVariantsMatch(t *testing.T) {
 	}
 	ok, _ := IsAllowed(real)
 	if !ok {
-		t.Error("Symlink-Variante und realer Pfad müssen als derselbe Trust-Eintrag gelten")
+		t.Error("symlink variant and real path must count as the same trust entry")
 	}
 }

@@ -1,34 +1,34 @@
-# Sicherheitsrichtlinie
+# Security policy
 
-## Unterstützte Versionen
+## Supported versions
 
-Sicherheitsfixes gibt es nur für das jeweils neueste
-[Release](https://github.com/rleusmann/bwenv/releases/latest).
+Security fixes are only provided for the
+[latest release](https://github.com/rleusmann/bwenv/releases/latest).
 
-## Schwachstelle melden
+## Reporting a vulnerability
 
-Bitte **kein öffentliches Issue** anlegen, sondern vertraulich über GitHub melden:
-[Schwachstelle melden](https://github.com/rleusmann/bwenv/security/advisories/new)
-(*Security → Report a vulnerability*). Meldungen auf Deutsch oder Englisch sind willkommen.
+Please **do not open a public issue**. Report it privately via GitHub instead:
+[Report a vulnerability](https://github.com/rleusmann/bwenv/security/advisories/new)
+(*Security → Report a vulnerability*). Reports in English or German are welcome.
 
-Hilfreich sind:
+Helpful details:
 
-- bwenv-Version (`bwenv --version`), Betriebssystem und Version der `bw`-CLI
-- Schritte zum Nachstellen und mögliche Auswirkungen
+- bwenv version (`bwenv --version`), operating system, and version of the `bw` CLI
+- Steps to reproduce and possible impact
 
-Bitte **keine echten Secrets**, Master-Passwörter oder Session-Keys mitschicken.
+Please **do not include real secrets**, master passwords, or session keys.
 
-## Umfang
+## Scope
 
-Besonders relevant sind Wege, auf denen
+Of particular interest are ways in which
 
-- Secrets oder das Master-Passwort in Logs, Fehlermeldungen oder auf der Platte landen,
-- andere Benutzer auf den Agent-Socket zugreifen können,
-- eine nicht per `bwenv allow` freigegebene `bwenv.yaml` automatisch geladen wird,
-- bwenv das Touch-ID-Credential ohne biometrische Prüfung verwendet.
+- secrets or the master password end up in logs, error messages, or on disk,
+- other users can access the agent socket,
+- a `bwenv.yaml` that was not allowed via `bwenv allow` is loaded automatically,
+- bwenv uses the Touch ID credential without a biometric check.
 
-Bekannte Grenzen des Designs, etwa dass Env-Vars für den Owner und root lesbar sind oder dass
-unsignierte Builds das Touch-ID-Gate nur im Prozess prüfen, stehen in der
-[README](README.md#architektur-kurzfassung).
+Known limits of the design, such as env vars being readable by the owner and root, or unsigned
+builds enforcing the Touch ID gate only in-process, are described in the
+[README](README.md#architecture-overview).
 
-Schwachstellen in Bitwarden, der `bw`-CLI oder Vaultwarden bitte direkt beim jeweiligen Projekt melden.
+Please report vulnerabilities in Bitwarden, the `bw` CLI, or Vaultwarden to the respective project.

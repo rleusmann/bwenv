@@ -1,34 +1,34 @@
-// Package credstore speichert das opt-in Touch-ID-Unlock-Credential
-// (das Master-Passwort) in der macOS-Keychain, gated durch eine
-// biometrische Prüfung (Plan §5.2).
+// Package credstore stores the opt-in Touch ID unlock credential
+// (the master password) in the macOS keychain, gated by a biometric
+// check (plan §5.2).
 //
-// Abweichung vom Plan (dokumentiert): Secure-Enclave-gated Keychain-Items
-// (kSecUseDataProtectionKeychain + SecAccessControl) verlangen ein mit
-// Entitlements signiertes Binary. Für ein unsigniertes CLI verwendet die
-// darwin-Implementierung stattdessen ein LocalAuthentication-Gate
-// (Touch-ID-Prüfung im Prozess) vor dem Zugriff auf ein Item in der
-// Login-Keychain. Signierte Builds können später auf SEP-Gating upgraden.
+// Deviation from the plan (documented): Secure-Enclave-gated keychain
+// items (kSecUseDataProtectionKeychain + SecAccessControl) require a
+// binary signed with entitlements. For an unsigned CLI, the darwin
+// implementation instead uses a LocalAuthentication gate (in-process
+// Touch ID check) before accessing an item in the login keychain.
+// Signed builds can upgrade to SEP gating later.
 package credstore
 
 import "errors"
 
-// ErrNotEnrolled: es wurde noch kein Credential hinterlegt.
-var ErrNotEnrolled = errors.New("kein Touch-ID-Credential hinterlegt — `bwenv unlock --enroll-touchid`")
+// ErrNotEnrolled: no credential has been stored yet.
+var ErrNotEnrolled = errors.New("no Touch ID credential stored — run `bwenv unlock --enroll-touchid`")
 
-// ErrUnavailable: Plattform ohne Touch-ID-Support (z. B. Linux, CGO aus).
-var ErrUnavailable = errors.New("diese Plattform unterstützt kein Touch ID")
+// ErrUnavailable: platform without Touch ID support (e.g. Linux, CGO off).
+var ErrUnavailable = errors.New("this platform does not support Touch ID")
 
-// Store verwaltet das Unlock-Credential.
+// Store manages the unlock credential.
 type Store interface {
-	// Available meldet, ob Touch ID auf dieser Plattform nutzbar ist.
+	// Available reports whether Touch ID can be used on this platform.
 	Available() bool
-	// Enrolled meldet, ob ein Credential hinterlegt ist.
+	// Enrolled reports whether a credential is stored.
 	Enrolled() bool
-	// Enroll hinterlegt das Credential (löst eine biometrische Prüfung aus).
+	// Enroll stores the credential (triggers a biometric check).
 	Enroll(secret string) error
-	// Retrieve liefert das Credential nach erfolgreicher biometrischer
-	// Prüfung; reason erscheint im Touch-ID-Dialog.
+	// Retrieve returns the credential after a successful biometric
+	// check; reason is shown in the Touch ID dialog.
 	Retrieve(reason string) (string, error)
-	// Erase entfernt das Credential.
+	// Erase removes the credential.
 	Erase() error
 }

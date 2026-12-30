@@ -1,30 +1,30 @@
-// Package provider definiert das Provider-Interface und die
-// Bitwarden-Implementierung via `bw serve`.
+// Package provider defines the Provider interface and the
+// Bitwarden implementation via `bw serve`.
 package provider
 
 import "context"
 
-// SecretRef referenziert ein einzelnes Secret im Vault.
-// Entweder ItemID oder Item (Name) muss gesetzt sein.
+// SecretRef references a single secret in the vault.
+// Either ItemID or Item (name) must be set.
 type SecretRef struct {
-	Env    string // Ziel-Umgebungsvariable
-	ItemID string // Vault-Item-ID (hat Vorrang vor Item)
-	Item   string // Vault-Item-Name
+	Env    string // target environment variable
+	ItemID string // vault item ID (takes precedence over Item)
+	Item   string // vault item name
 	Field  string // uri | username | password | <custom-field-name>
 }
 
-// Secret ist ein aufgelöster Secret-Wert.
+// Secret is a resolved secret value.
 type Secret struct {
 	Value string
 }
 
-// Provider löst SecretRefs gegen ein Backend auf.
+// Provider resolves SecretRefs against a backend.
 type Provider interface {
 	Fetch(ctx context.Context, refs []SecretRef) (map[string]Secret, error)
 	HealthCheck(ctx context.Context) error
 }
 
-// VaultStatus ist der Sperr-Zustand des Vaults.
+// VaultStatus is the lock state of the vault.
 type VaultStatus string
 
 const (

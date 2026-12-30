@@ -1,4 +1,4 @@
-// Objective-C-Backend für den Touch-ID-Credstore (nur darwin+cgo).
+// Objective-C backend for the Touch ID credential store (darwin+cgo only).
 #import <Foundation/Foundation.h>
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <Security/Security.h>
@@ -13,7 +13,7 @@ int bwenv_biometry_available(void) {
 	return ok ? 1 : 0;
 }
 
-// 1 = Erfolg, 0 = abgelehnt/abgebrochen, -1 = Biometrie nicht verfügbar
+// 1 = success, 0 = denied/cancelled, -1 = biometry not available
 int bwenv_biometry_check(const char *reason) {
 	LAContext *ctx = [[LAContext alloc] init];
 	NSError *err = nil;
@@ -41,7 +41,7 @@ static NSDictionary *bwenv_base_query(const char *service, const char *account) 
 	};
 }
 
-// 0 = ok, sonst OSStatus
+// 0 = ok, otherwise OSStatus
 int bwenv_keychain_set(const char *service, const char *account, const uint8_t *data, size_t len) {
 	NSDictionary *query = bwenv_base_query(service, account);
 	SecItemDelete((__bridge CFDictionaryRef)query);
@@ -51,7 +51,7 @@ int bwenv_keychain_set(const char *service, const char *account, const uint8_t *
 	return (int)st;
 }
 
-// 1 = vorhanden, 0 = nicht vorhanden, sonst negativer OSStatus
+// 1 = present, 0 = not present, otherwise negative OSStatus
 int bwenv_keychain_exists(const char *service, const char *account) {
 	NSMutableDictionary *query = [bwenv_base_query(service, account) mutableCopy];
 	query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
@@ -65,7 +65,7 @@ int bwenv_keychain_exists(const char *service, const char *account) {
 	return (int)st < 0 ? (int)st : -(int)st;
 }
 
-// 0 = ok (out muss mit free() freigegeben werden), sonst OSStatus
+// 0 = ok (out must be released with free()), otherwise OSStatus
 int bwenv_keychain_get(const char *service, const char *account, uint8_t **out, size_t *outlen) {
 	NSMutableDictionary *query = [bwenv_base_query(service, account) mutableCopy];
 	query[(__bridge id)kSecReturnData] = @YES;
@@ -82,7 +82,7 @@ int bwenv_keychain_get(const char *service, const char *account, uint8_t **out, 
 	return 0;
 }
 
-// 0 = ok (auch wenn nichts da war), sonst OSStatus
+// 0 = ok (even if nothing was there), otherwise OSStatus
 int bwenv_keychain_delete(const char *service, const char *account) {
 	OSStatus st = SecItemDelete((__bridge CFDictionaryRef)bwenv_base_query(service, account));
 	if (st == errSecItemNotFound) {

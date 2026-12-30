@@ -25,20 +25,20 @@ const (
 	testPassword = "bwenv-integration-master-pw"
 )
 
-// startVaultwarden startet den Container mit selbstsigniertem TLS
-// (die bw-CLI verweigert http://) und liefert URL + Zertifikatspfad.
-// Mit VAULTWARDEN_URL/VAULTWARDEN_CERT lässt sich eine externe Instanz
-// vorgeben.
+// startVaultwarden starts the container with self-signed TLS (the bw
+// CLI rejects http://) and returns the URL and certificate path.
+// VAULTWARDEN_URL/VAULTWARDEN_CERT can point to an external instance
+// instead.
 func startVaultwarden(t *testing.T) (url, certPath string) {
 	t.Helper()
 	if url := os.Getenv("VAULTWARDEN_URL"); url != "" {
 		return url, os.Getenv("VAULTWARDEN_CERT")
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("weder VAULTWARDEN_URL noch docker verfügbar")
+		t.Skip("neither VAULTWARDEN_URL nor docker available")
 	}
 
-	// /tmp ist bei Docker Desktop standardmäßig freigegeben (Bind-Mount).
+	// /tmp is shared by default in Docker Desktop (bind mount).
 	sslDir, err := os.MkdirTemp("/tmp", "bwssl")
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func startVaultwarden(t *testing.T) (url, certPath string) {
 	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
 
-	// ghcr statt Docker Hub: GitHub-Runner laufen sonst ins Hub-Rate-Limit.
+	// ghcr instead of Docker Hub: GitHub runners would hit the Hub rate limit.
 	image := os.Getenv("VAULTWARDEN_IMAGE")
 	if image == "" {
 		image = "ghcr.io/dani-garcia/vaultwarden:latest"
@@ -62,15 +62,15 @@ func startVaultwarden(t *testing.T) (url, certPath string) {
 		"-p", fmt.Sprintf("127.0.0.1:%d:80", port),
 		"-v", sslDir+":/ssl:ro",
 		"-e", "SIGNUPS_ALLOWED=true",
-		"-e", "I_REALLY_WANT_VOLATILE_STORAGE=true", // ephemerer Test-Container, bewusst ohne Volume
+		"-e", "I_REALLY_WANT_VOLATILE_STORAGE=true", // ephemeral test container, deliberately without a volume
 		"-e", `ROCKET_TLS={certs="/ssl/cert.pem",key="/ssl/key.pem"}`,
 		image).Output()
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			t.Fatalf("vaultwarden-Container starten: %v\n%s", err, exitErr.Stderr)
+			t.Fatalf("start vaultwarden container: %v\n%s", err, exitErr.Stderr)
 		}
-		t.Fatalf("vaultwarden-Container starten: %v", err)
+		t.Fatalf("start vaultwarden container: %v", err)
 	}
 	containerID := strings.TrimSpace(string(out))
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", containerID).Run() })
@@ -78,10 +78,10 @@ func startVaultwarden(t *testing.T) (url, certPath string) {
 	return fmt.Sprintf("https://127.0.0.1:%d", port), certPath
 }
 
-// insecureClient akzeptiert das selbstsignierte Test-Zertifikat.
+// insecureClient accepts the self-signed test certificate.
 var insecureClient = &http.Client{
 	Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // nur Test
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // test only
 	},
 }
 
@@ -98,10 +98,10 @@ func waitAlive(t *testing.T, url string) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	t.Fatal("vaultwarden wurde nicht rechtzeitig erreichbar")
+	t.Fatal("vaultwarden did not become reachable in time")
 }
 
-// bwCmd führt die bw-CLI mit isoliertem Appdata-Verzeichnis aus.
+// bwCmd runs the bw CLI with an isolated appdata directory.
 func bwCmd(t *testing.T, appdata string, extraEnv []string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("bw", append(args, "--nointeraction")...)
@@ -119,25 +119,25 @@ func buildBwenv(t *testing.T) string {
 	bin := filepath.Join(t.TempDir(), "bwenv")
 	cmd := exec.Command("go", "build", "-o", bin, "github.com/rleusmann/bwenv/cmd/bwenv")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("bwenv bauen: %v\n%s", err, out)
+		t.Fatalf("build bwenv: %v\n%s", err, out)
 	}
 	return bin
 }
 
 func TestEndToEndAgainstVaultwarden(t *testing.T) {
 	if _, err := exec.LookPath("bw"); err != nil {
-		t.Skip("bw-CLI nicht installiert")
+		t.Skip("bw CLI not installed")
 	}
 
 	url, certPath := startVaultwarden(t)
 	waitAlive(t, url)
 
-	// Account per Client-Krypto registrieren; bw login verifiziert sie E2E.
+	// Register the account via client-side crypto; bw login verifies it E2E.
 	if err := registerAccount(url, testEmail, testPassword); err != nil {
 		t.Fatalf("registerAccount: %v", err)
 	}
 
-	// bw (Node) vertraut dem Test-Zertifikat über NODE_EXTRA_CA_CERTS.
+	// bw (Node) trusts the test certificate via NODE_EXTRA_CA_CERTS.
 	caEnv := []string{"NODE_EXTRA_CA_CERTS=" + certPath}
 
 	appdata := t.TempDir()
@@ -145,7 +145,7 @@ func TestEndToEndAgainstVaultwarden(t *testing.T) {
 	bwCmd(t, appdata, caEnv, "login", testEmail, testPassword)
 	session := bwCmd(t, appdata, caEnv, "unlock", testPassword, "--raw")
 
-	// Test-Item seeden: Login mit Passwort, URI und Custom-Field.
+	// Seed a test item: login with password, URI, and custom field.
 	itemJSON := `{"type":1,"name":"prod/api","notes":null,` +
 		`"login":{"username":"svc-user","password":"s3cret-db","uris":[{"match":null,"uri":"postgres://db.example.com"}]},` +
 		`"fields":[{"name":"API_KEY","value":"xyz-789","type":0}]}`
@@ -153,7 +153,7 @@ func TestEndToEndAgainstVaultwarden(t *testing.T) {
 		base64.StdEncoding.EncodeToString([]byte(itemJSON)))
 	bwCmd(t, appdata, append(caEnv, "BW_SESSION="+session), "lock")
 
-	// bwenv-Binary + Agent mit isoliertem Socket und bw-Appdata.
+	// bwenv binary + agent with isolated socket and bw appdata.
 	bin := buildBwenv(t)
 	sockDir, err := os.MkdirTemp("/tmp", "bwe")
 	if err != nil {
@@ -165,7 +165,7 @@ func TestEndToEndAgainstVaultwarden(t *testing.T) {
 	agentEnv := append(os.Environ(),
 		"BWENV_AGENT_SOCKET="+sock,
 		"BITWARDENCLI_APPDATA_DIR="+appdata,
-		"NODE_EXTRA_CA_CERTS="+certPath, // für das vom Agent gestartete bw serve
+		"NODE_EXTRA_CA_CERTS="+certPath, // for the bw serve started by the agent
 	)
 	agentCmd := exec.Command(bin, "agent", "run", "--ttl", "0")
 	agentCmd.Env = agentEnv
@@ -177,14 +177,14 @@ func TestEndToEndAgainstVaultwarden(t *testing.T) {
 		_, _ = agentCmd.Process.Wait()
 	})
 
-	// Agent entsperren (über den Socket, wie es `bwenv unlock` täte).
+	// Unlock the agent (over the socket, as `bwenv unlock` would).
 	client := agent.NewAgentClient(sock)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	deadline := time.Now().Add(10 * time.Second)
 	for !client.Available(ctx) {
 		if time.Now().After(deadline) {
-			t.Fatal("agent antwortet nicht")
+			t.Fatal("agent does not respond")
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -192,7 +192,7 @@ func TestEndToEndAgainstVaultwarden(t *testing.T) {
 		t.Fatalf("agent unlock gegen vaultwarden: %v", err)
 	}
 
-	// Projekt mit bwenv.yaml + Trust, dann export über den Agent.
+	// Project with bwenv.yaml + trust, then export via the agent.
 	project := t.TempDir()
 	yaml := `version: 1
 secrets:
@@ -231,11 +231,11 @@ secrets:
 		"export DB_PASS='s3cret-db'",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("export-Ausgabe ohne %q:\n%s", want, got)
+			t.Errorf("export output lacks %q:\n%s", want, got)
 		}
 	}
 
-	// run: Env-Injection + Exit-Code-Passthrough gegen echtes Backend.
+	// run: env injection + exit code passthrough against the real backend.
 	run := exec.Command(bin, "run", "--", "sh", "-c", `printf '%s' "$DB_PASS"`)
 	run.Dir, run.Env = project, cliEnv
 	out, err = run.CombinedOutput()
@@ -243,10 +243,10 @@ secrets:
 		t.Fatalf("bwenv run: %v\n%s", err, out)
 	}
 	if string(out) != "s3cret-db" {
-		t.Errorf("bwenv run lieferte %q, want s3cret-db", out)
+		t.Errorf("bwenv run returned %q, want s3cret-db", out)
 	}
 
-	// lock → export --silent muss leise leer bleiben (Failsafe).
+	// lock → export --silent must stay quietly empty (failsafe).
 	if err := client.Lock(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -254,9 +254,9 @@ secrets:
 	silent.Dir, silent.Env = project, cliEnv
 	out, err = silent.Output()
 	if err != nil {
-		t.Fatalf("export --silent nach lock: %v", err)
+		t.Fatalf("export --silent after lock: %v", err)
 	}
 	if len(out) != 0 {
-		t.Errorf("Failsafe verletzt: %q", out)
+		t.Errorf("failsafe violated: %q", out)
 	}
 }

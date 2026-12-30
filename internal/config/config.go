@@ -1,7 +1,7 @@
-// Package config liest und validiert bwenv.yaml.
+// Package config reads and validates bwenv.yaml.
 //
-// Die Datei enthält ausschließlich Referenzen auf Vault-Items — niemals
-// Secret-Werte oder Passwörter.
+// The file contains only references to vault items — never secret
+// values or passwords.
 package config
 
 import (
@@ -13,10 +13,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// FileName ist der Name der Projekt-Konfigurationsdatei.
+// FileName is the name of the project configuration file.
 const FileName = "bwenv.yaml"
 
-// Config ist das geparste bwenv.yaml.
+// Config is the parsed bwenv.yaml.
 type Config struct {
 	Version  int           `yaml:"version"`
 	Provider Provider      `yaml:"provider"`
@@ -24,15 +24,15 @@ type Config struct {
 	Global   []SecretEntry `yaml:"global"`
 }
 
-// Provider beschreibt das Secret-Backend.
+// Provider describes the secret backend.
 type Provider struct {
 	Type   string `yaml:"type"`
 	Server string `yaml:"server"`
 	Email  string `yaml:"email"`
 }
 
-// SecretEntry ist ein Eintrag unter secrets: oder global:.
-// Entweder Item/ItemID+Field (einzelnes Secret) oder From+Strategy (bulk).
+// SecretEntry is an entry under secrets: or global:.
+// Either Item/ItemID+Field (single secret) or From+Strategy (bulk).
 type SecretEntry struct {
 	Env      string `yaml:"env"`
 	Item     string `yaml:"item"`
@@ -42,15 +42,15 @@ type SecretEntry struct {
 	Strategy string `yaml:"strategy"`
 }
 
-// From beschreibt eine Bulk-Quelle.
+// From describes a bulk source.
 type From struct {
 	Folder string `yaml:"folder"`
 }
 
-// Load liest, expandiert (${VAR} in provider.server/email) und validiert
-// eine bwenv.yaml.
+// Load reads, expands (${VAR} in provider.server/email), and validates
+// a bwenv.yaml.
 func Load(path string) (*Config, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: Pfad kommt vom Aufrufer (CLI/Hook), kein Server-Input
+	f, err := os.Open(path) //nolint:gosec // G304: path comes from the caller (CLI/hook), not server input
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +72,8 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-// GlobalPath liefert den Pfad der globalen bwenv-Config
-// (~/.config/bwenv/config.yaml, respektiert $XDG_CONFIG_HOME).
+// GlobalPath returns the path of the global bwenv config
+// (~/.config/bwenv/config.yaml, respects $XDG_CONFIG_HOME).
 func GlobalPath() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		return filepath.Join(xdg, "bwenv", "config.yaml"), nil
@@ -85,7 +85,7 @@ func GlobalPath() (string, error) {
 	return filepath.Join(home, ".config", "bwenv", "config.yaml"), nil
 }
 
-// Find sucht von dir aus aufwärts nach einer bwenv.yaml.
+// Find searches upwards from dir for a bwenv.yaml.
 func Find(dir string) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -98,14 +98,14 @@ func Find(dir string) (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("keine %s gefunden (aufwärts ab %s)", FileName, dir)
+			return "", fmt.Errorf("no %s found (searching upwards from %s)", FileName, dir)
 		}
 		dir = parent
 	}
 }
 
-// expandEnv löst ${VAR}-Referenzen in provider.server und provider.email auf.
-// Nicht gesetzte Variablen sind ein Fehler.
+// expandEnv resolves ${VAR} references in provider.server and provider.email.
+// Unset variables are an error.
 func (c *Config) expandEnv() error {
 	var missing []string
 	expand := func(s string) string {
@@ -120,14 +120,14 @@ func (c *Config) expandEnv() error {
 	c.Provider.Server = expand(c.Provider.Server)
 	c.Provider.Email = expand(c.Provider.Email)
 	if len(missing) > 0 {
-		return fmt.Errorf("umgebungsvariable(n) nicht gesetzt: %v", missing)
+		return fmt.Errorf("environment variable(s) not set: %v", missing)
 	}
 	return nil
 }
 
 func (c *Config) validate() error {
 	if c.Version != 1 {
-		return fmt.Errorf("nicht unterstützte config-version %d (erwartet: 1)", c.Version)
+		return fmt.Errorf("unsupported config version %d (expected: 1)", c.Version)
 	}
 	for i, e := range c.Secrets {
 		if err := e.validate(); err != nil {
@@ -148,26 +148,26 @@ func (e *SecretEntry) validate() error {
 
 	switch {
 	case isBulk && isSingle:
-		return errors.New("item/item_id und from schließen sich aus")
+		return errors.New("item/item_id and from are mutually exclusive")
 	case isBulk:
 		if e.From.Folder == "" {
-			return errors.New("from.folder fehlt")
+			return errors.New("from.folder is missing")
 		}
 		if e.Strategy != "field-name-as-env" {
-			return fmt.Errorf("unbekannte strategy %q (unterstützt: field-name-as-env)", e.Strategy)
+			return fmt.Errorf("unknown strategy %q (supported: field-name-as-env)", e.Strategy)
 		}
 		if e.Env != "" || e.Field != "" {
-			return errors.New("env/field sind bei from-Einträgen nicht erlaubt")
+			return errors.New("env/field are not allowed in from entries")
 		}
 	case isSingle:
 		if e.Env == "" {
-			return errors.New("env fehlt")
+			return errors.New("env is missing")
 		}
 		if e.Field == "" {
-			return errors.New("field fehlt")
+			return errors.New("field is missing")
 		}
 	default:
-		return errors.New("weder item/item_id noch from angegeben")
+		return errors.New("neither item/item_id nor from specified")
 	}
 	return nil
 }

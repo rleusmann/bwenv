@@ -10,16 +10,16 @@ import (
 	"github.com/rleusmann/bwenv/internal/provider"
 )
 
-// Client spricht das Agent-Protokoll über den Unix-Socket.
-// Er implementiert provider.Provider und die Folder-Auflösung, sodass er
-// im Resolver an Stelle des direkten Backends verwendet werden kann.
+// Client speaks the agent protocol over the Unix socket.
+// It implements provider.Provider and folder resolution, so the
+// resolver can use it in place of the direct backend.
 type Client struct {
 	path string
 }
 
 var _ provider.Provider = (*Client)(nil)
 
-// NewAgentClient erzeugt einen Client für den Socket unter path.
+// NewAgentClient creates a client for the socket at path.
 func NewAgentClient(path string) *Client {
 	return &Client{path: path}
 }
@@ -37,9 +37,9 @@ func (c *Client) roundTrip(ctx context.Context, req *request) (*response, error)
 		_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 	}
 
-	// Das Master-Passwort geht bewusst über den 0600-Unix-Socket zum Agent
-	// (Plan §3.3) — nie über CLI-Args, Env oder Netzwerk.
-	if err := json.NewEncoder(conn).Encode(req); err != nil { //nolint:gosec // G117: siehe Kommentar
+	// The master password deliberately travels to the agent over the 0600
+	// Unix socket (plan §3.3) — never via CLI args, env, or the network.
+	if err := json.NewEncoder(conn).Encode(req); err != nil { //nolint:gosec // G117: see comment above
 		return nil, err
 	}
 	var resp response
@@ -52,13 +52,13 @@ func (c *Client) roundTrip(ctx context.Context, req *request) (*response, error)
 	return &resp, nil
 }
 
-// Available meldet, ob unter path ein Agent antwortet.
+// Available reports whether an agent answers at path.
 func (c *Client) Available(ctx context.Context) bool {
 	_, err := c.roundTrip(ctx, &request{Op: "status"})
 	return err == nil
 }
 
-// Status liefert locked|unlocked.
+// Status returns locked|unlocked.
 func (c *Client) Status(ctx context.Context) (string, error) {
 	resp, err := c.roundTrip(ctx, &request{Op: "status"})
 	if err != nil {
@@ -67,31 +67,31 @@ func (c *Client) Status(ctx context.Context) (string, error) {
 	return resp.Status, nil
 }
 
-// Unlock entsperrt den Agent mit dem Master-Passwort.
+// Unlock unlocks the agent with the master password.
 func (c *Client) Unlock(ctx context.Context, password string) error {
 	_, err := c.roundTrip(ctx, &request{Op: "unlock", Password: password})
 	return err
 }
 
-// Lock sperrt den Agent sofort.
+// Lock locks the agent immediately.
 func (c *Client) Lock(ctx context.Context) error {
 	_, err := c.roundTrip(ctx, &request{Op: "lock"})
 	return err
 }
 
-// Sync lässt den Agent den Vault-Stand vom Server holen.
+// Sync makes the agent fetch the vault state from the server.
 func (c *Client) Sync(ctx context.Context) error {
 	_, err := c.roundTrip(ctx, &request{Op: "sync"})
 	return err
 }
 
-// StopAgent beendet den Agent-Prozess.
+// StopAgent terminates the agent process.
 func (c *Client) StopAgent(ctx context.Context) error {
 	_, err := c.roundTrip(ctx, &request{Op: "stop"})
 	return err
 }
 
-// Fetch implementiert provider.Provider über den Agent.
+// Fetch implements provider.Provider via the agent.
 func (c *Client) Fetch(ctx context.Context, refs []provider.SecretRef) (map[string]provider.Secret, error) {
 	resp, err := c.roundTrip(ctx, &request{Op: "resolve", Refs: refs})
 	if err != nil {
@@ -100,7 +100,7 @@ func (c *Client) Fetch(ctx context.Context, refs []provider.SecretRef) (map[stri
 	return toSecrets(resp.Secrets), nil
 }
 
-// FetchFolder implementiert die Bulk-Auflösung über den Agent.
+// FetchFolder implements bulk resolution via the agent.
 func (c *Client) FetchFolder(ctx context.Context, folder string) (map[string]provider.Secret, error) {
 	resp, err := c.roundTrip(ctx, &request{Op: "fetch_folder", Folder: folder})
 	if err != nil {
@@ -109,7 +109,7 @@ func (c *Client) FetchFolder(ctx context.Context, folder string) (map[string]pro
 	return toSecrets(resp.Secrets), nil
 }
 
-// HealthCheck implementiert provider.Provider.
+// HealthCheck implements provider.Provider.
 func (c *Client) HealthCheck(ctx context.Context) error {
 	_, err := c.roundTrip(ctx, &request{Op: "status"})
 	return err

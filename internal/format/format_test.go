@@ -7,25 +7,25 @@ import (
 
 func TestShellExportsSortedAndQuoted(t *testing.T) {
 	got, err := ShellExports(map[string]string{
-		"B_VAR": "einfach",
-		"A_VAR": "mit 'quote' und $dollar",
+		"B_VAR": "simple",
+		"A_VAR": "with 'quote' and $dollar",
 	})
 	if err != nil {
 		t.Fatalf("ShellExports: %v", err)
 	}
-	want := "export A_VAR='mit '\\''quote'\\'' und $dollar'\n" +
-		"export B_VAR='einfach'\n"
+	want := "export A_VAR='with '\\''quote'\\'' and $dollar'\n" +
+		"export B_VAR='simple'\n"
 	if got != want {
 		t.Errorf("ShellExports =\n%q\nwant\n%q", got, want)
 	}
 }
 
 func TestShellExportsNewlineInValue(t *testing.T) {
-	got, err := ShellExports(map[string]string{"PEM": "zeile1\nzeile2"})
+	got, err := ShellExports(map[string]string{"PEM": "line1\nline2"})
 	if err != nil {
 		t.Fatalf("ShellExports: %v", err)
 	}
-	want := "export PEM='zeile1\nzeile2'\n"
+	want := "export PEM='line1\nline2'\n"
 	if got != want {
 		t.Errorf("ShellExports = %q, want %q", got, want)
 	}
@@ -34,11 +34,11 @@ func TestShellExportsNewlineInValue(t *testing.T) {
 func TestShellExportsRejectsInvalidName(t *testing.T) {
 	_, err := ShellExports(map[string]string{"BAD-NAME": "x"})
 	if err == nil {
-		t.Fatal("Fehler für ungültigen Variablennamen erwartet")
+		t.Fatal("expected error for invalid variable name")
 	}
 	_, err = ShellExports(map[string]string{"1LEAD": "x"})
 	if err == nil {
-		t.Fatal("Fehler für Variablennamen mit führender Ziffer erwartet")
+		t.Fatal("expected error for variable name with a leading digit")
 	}
 }
 
@@ -51,39 +51,39 @@ func TestUnsets(t *testing.T) {
 }
 
 func TestMaskedShowsNamesNotValues(t *testing.T) {
-	got := Masked(map[string]string{ //nolint:gosec // G101: Test-Fixture, kein echtes Credential
+	got := Masked(map[string]string{ //nolint:gosec // G101: test fixture, not a real credential
 		"DATABASE_URL": "postgres://user:pass@host/db",
 		"API_KEY":      "xyz",
 	})
 	if strings.Contains(got, "pass") || strings.Contains(got, "xyz") {
-		t.Fatalf("Masked enthält Klartext:\n%s", got)
+		t.Fatalf("Masked contains plaintext:\n%s", got)
 	}
 	if !strings.Contains(got, "DATABASE_URL") || !strings.Contains(got, "API_KEY") {
-		t.Errorf("Masked enthält Namen nicht:\n%s", got)
+		t.Errorf("Masked does not contain names:\n%s", got)
 	}
-	// Sortierung: API_KEY vor DATABASE_URL
+	// Sorting: API_KEY before DATABASE_URL
 	if strings.Index(got, "API_KEY") > strings.Index(got, "DATABASE_URL") {
-		t.Errorf("Masked nicht sortiert:\n%s", got)
+		t.Errorf("Masked is not sorted:\n%s", got)
 	}
 }
 
 func TestRedactorReplacesAllValues(t *testing.T) {
 	r := NewRedactor([]string{"s3cret", "sk_live_abc"})
-	in := "fehler: login mit s3cret fehlgeschlagen (key sk_live_abc)"
+	in := "error: login with s3cret failed (key sk_live_abc)"
 	got := r.Redact(in)
 	if strings.Contains(got, "s3cret") || strings.Contains(got, "sk_live_abc") {
-		t.Fatalf("Redact ließ Klartext durch: %q", got)
+		t.Fatalf("Redact let plaintext through: %q", got)
 	}
 	if !strings.Contains(got, "***") {
-		t.Errorf("Redact ohne Platzhalter: %q", got)
+		t.Errorf("Redact without placeholder: %q", got)
 	}
 }
 
 func TestRedactorIgnoresShortValues(t *testing.T) {
-	// Zu kurze Werte (< 4 Zeichen) nicht redacten — sonst zerlegt "1" jeden Text.
+	// Do not redact values that are too short (< 4 chars) — otherwise "1" shreds any text.
 	r := NewRedactor([]string{"1", "ab", ""})
-	in := "port 1 und ab und leer"
+	in := "port 1 and ab and empty"
 	if got := r.Redact(in); got != in {
-		t.Errorf("Redact veränderte Text mit Kurz-Werten: %q", got)
+		t.Errorf("Redact changed text with short values: %q", got)
 	}
 }

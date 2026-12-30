@@ -11,23 +11,23 @@ import (
 	"time"
 )
 
-// ServeOptions konfiguriert den zu startenden `bw serve`-Prozess.
+// ServeOptions configures the `bw serve` process to start.
 type ServeOptions struct {
-	BwPath string        // Pfad zum bw-Binary; default "bw"
-	Env    []string      // Prozess-Env (z. B. mit BW_SESSION); nil = geerbt
-	Ready  time.Duration // max. Wartezeit auf Readiness; default 15s
+	BwPath string        // path to the bw binary; default "bw"
+	Env    []string      // process env (e.g. with BW_SESSION); nil = inherited
+	Ready  time.Duration // max. wait for readiness; default 15s
 }
 
-// Serve ist ein laufender, von bwenv verwalteter `bw serve`-Prozess.
+// Serve is a running `bw serve` process managed by bwenv.
 type Serve struct {
 	cmd     *exec.Cmd
 	client  *Client
-	done    chan struct{} // geschlossen, sobald der Prozess beendet ist
-	waitErr error         // Ergebnis von cmd.Wait; erst nach done lesen
+	done    chan struct{} // closed as soon as the process has exited
+	waitErr error         // result of cmd.Wait; read only after done
 }
 
-// StartServe startet `bw serve` auf 127.0.0.1 mit ephemerem Port und wartet,
-// bis die API antwortet. Der Prozess wird mit Close beendet.
+// StartServe starts `bw serve` on 127.0.0.1 with an ephemeral port and waits
+// until the API responds. Close terminates the process.
 func StartServe(ctx context.Context, opts ServeOptions) (*Serve, error) {
 	if opts.BwPath == "" {
 		opts.BwPath = "bw"
@@ -38,16 +38,16 @@ func StartServe(ctx context.Context, opts ServeOptions) (*Serve, error) {
 
 	port, err := freePort()
 	if err != nil {
-		return nil, fmt.Errorf("kein freier port: %w", err)
+		return nil, fmt.Errorf("no free port: %w", err)
 	}
 
-	// Kein CommandContext: Teardown übernimmt Close (SIGTERM statt SIGKILL).
-	// BwPath ist bewusst konfigurierbar (User-eigene bw-Installation, Tests).
-	cmd := exec.Command(opts.BwPath, "serve", "--hostname", "127.0.0.1", "--port", strconv.Itoa(port)) //nolint:gosec // G204: Pfad kommt aus lokaler Config, nicht aus Fremdeingabe
+	// No CommandContext: Close handles teardown (SIGTERM instead of SIGKILL).
+	// BwPath is deliberately configurable (user's own bw installation, tests).
+	cmd := exec.Command(opts.BwPath, "serve", "--hostname", "127.0.0.1", "--port", strconv.Itoa(port)) //nolint:gosec // G204: path comes from local config, not external input
 
 	cmd.Env = opts.Env
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("bw serve starten: %w", err)
+		return nil, fmt.Errorf("start bw serve: %w", err)
 	}
 
 	s := &Serve{
@@ -67,21 +67,21 @@ func StartServe(ctx context.Context, opts ServeOptions) (*Serve, error) {
 	return s, nil
 }
 
-// Client liefert den HTTP-Client für diesen Serve-Prozess.
+// Client returns the HTTP client for this serve process.
 func (s *Serve) Client() *Client { return s.client }
 
-// Close beendet den Prozess (SIGTERM, nach 3s SIGKILL) und wartet auf Exit.
+// Close terminates the process (SIGTERM, SIGKILL after 3s) and waits for exit.
 func (s *Serve) Close() error {
 	if s.cmd.Process == nil {
 		return nil
 	}
 	select {
 	case <-s.done:
-		return nil // bereits beendet
+		return nil // already exited
 	default:
 	}
 	if err := s.cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		return nil // Prozess schon weg
+		return nil // process already gone
 	}
 	select {
 	case <-s.done:
@@ -98,7 +98,7 @@ func (s *Serve) waitReady(ctx context.Context, timeout time.Duration) error {
 	for {
 		select {
 		case <-s.done:
-			return fmt.Errorf("bw serve unerwartet beendet: %v", s.waitErr)
+			return fmt.Errorf("bw serve exited unexpectedly: %v", s.waitErr)
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
@@ -110,13 +110,13 @@ func (s *Serve) waitReady(ctx context.Context, timeout time.Duration) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return errors.New("bw serve wurde nicht rechtzeitig bereit")
+			return errors.New("bw serve did not become ready in time")
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 }
 
-// freePort reserviert kurz einen ephemeren TCP-Port und gibt ihn frei.
+// freePort briefly reserves an ephemeral TCP port and releases it.
 func freePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

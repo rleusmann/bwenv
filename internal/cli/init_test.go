@@ -9,13 +9,13 @@ import (
 	"github.com/rleusmann/bwenv/internal/config"
 )
 
-// inEmptyDir wechselt in ein isoliertes Verzeichnis ohne bwenv.yaml.
+// inEmptyDir changes into an isolated directory without a bwenv.yaml.
 func inEmptyDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Chdir(dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, ".xdg"))
-	t.Setenv("BWENV_AGENT_SOCKET", filepath.Join(dir, "kein-agent.sock"))
+	t.Setenv("BWENV_AGENT_SOCKET", filepath.Join(dir, "no-agent.sock"))
 	return dir
 }
 
@@ -28,31 +28,31 @@ func TestInitCreatesLocalTemplate(t *testing.T) {
 	}
 	path := filepath.Join(dir, "bwenv.yaml")
 	if !strings.Contains(out, "bwenv.yaml") {
-		t.Errorf("Ausgabe ohne Pfad: %q", out)
+		t.Errorf("output lacks path: %q", out)
 	}
 
 	info, err := os.Stat(path)
 	if err != nil {
-		t.Fatalf("bwenv.yaml fehlt: %v", err)
+		t.Fatalf("bwenv.yaml is missing: %v", err)
 	}
 	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Errorf("Rechte = %o, want 600", perm)
+		t.Errorf("permissions = %o, want 600", perm)
 	}
 
-	// Template muss valide parsen und inert sein (keine aktiven Einträge).
+	// The template must parse and be inert (no active entries).
 	cfg, err := config.Load(path)
 	if err != nil {
-		t.Fatalf("Template parst nicht: %v", err)
+		t.Fatalf("template does not parse: %v", err)
 	}
 	if len(cfg.Secrets) != 0 || len(cfg.Global) != 0 {
-		t.Errorf("Template darf keine aktiven Einträge haben: %+v", cfg)
+		t.Errorf("template must not have active entries: %+v", cfg)
 	}
 
-	// Platzhalter-Beispiele als Kommentare vorhanden.
+	// Placeholder examples are present as comments.
 	content, _ := os.ReadFile(path)
 	for _, want := range []string{"# ", "item:", "field:", "field-name-as-env"} {
 		if !strings.Contains(string(content), want) {
-			t.Errorf("Template ohne %q:\n%s", want, content)
+			t.Errorf("template lacks %q:\n%s", want, content)
 		}
 	}
 }
@@ -66,14 +66,14 @@ func TestInitRefusesToOverwrite(t *testing.T) {
 
 	_, stderr, code := execute("init")
 	if code == 0 {
-		t.Fatal("init über bestehende Datei muss fehlschlagen")
+		t.Fatal("init over an existing file must fail")
 	}
-	if !strings.Contains(stderr, "existiert") {
-		t.Errorf("Fehlermeldung unklar: %q", stderr)
+	if !strings.Contains(stderr, "already exists") {
+		t.Errorf("unclear error message: %q", stderr)
 	}
 	content, _ := os.ReadFile(path)
 	if string(content) != "version: 1\nsecrets: []\n" {
-		t.Error("bestehende Datei wurde verändert")
+		t.Error("existing file was modified")
 	}
 }
 
@@ -89,34 +89,34 @@ func TestInitGlobalCreatesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out, path) {
-		t.Errorf("Ausgabe ohne Pfad %q: %q", path, out)
+		t.Errorf("output lacks path %q: %q", path, out)
 	}
 
 	info, err := os.Stat(path)
 	if err != nil {
-		t.Fatalf("globale Config fehlt: %v", err)
+		t.Fatalf("global config is missing: %v", err)
 	}
 	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Errorf("Datei-Rechte = %o, want 600", perm)
+		t.Errorf("file permissions = %o, want 600", perm)
 	}
 	dirInfo, err := os.Stat(filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if perm := dirInfo.Mode().Perm(); perm != 0o700 {
-		t.Errorf("Verzeichnis-Rechte = %o, want 700", perm)
+		t.Errorf("directory permissions = %o, want 700", perm)
 	}
 
 	cfg, err := config.Load(path)
 	if err != nil {
-		t.Fatalf("globales Template parst nicht: %v", err)
+		t.Fatalf("global template does not parse: %v", err)
 	}
 	if len(cfg.Global) != 0 || len(cfg.Secrets) != 0 {
-		t.Errorf("Template darf keine aktiven Einträge haben: %+v", cfg)
+		t.Errorf("template must not have active entries: %+v", cfg)
 	}
 	content, _ := os.ReadFile(path)
 	if !strings.Contains(string(content), "global") {
-		t.Errorf("globales Template ohne global-Beispiel:\n%s", content)
+		t.Errorf("global template lacks global example:\n%s", content)
 	}
 }
 
@@ -132,10 +132,10 @@ func TestInitGlobalRefusesToOverwrite(t *testing.T) {
 
 	_, _, code := execute("init", "--global")
 	if code == 0 {
-		t.Fatal("init --global über bestehende Config muss fehlschlagen")
+		t.Fatal("init --global over an existing config must fail")
 	}
 	content, _ := os.ReadFile(path)
 	if string(content) != "version: 1\nglobal: []\n" {
-		t.Error("bestehende globale Config wurde verändert")
+		t.Error("existing global config was modified")
 	}
 }

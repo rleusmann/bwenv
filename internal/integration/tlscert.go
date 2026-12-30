@@ -16,10 +16,10 @@ import (
 	"time"
 )
 
-// genSelfSignedCert erzeugt ein selbstsigniertes Zertifikat für
-// 127.0.0.1/localhost (mkcert-Stil: IsCA, damit es als eigener
-// Trust-Anchor in NODE_EXTRA_CA_CERTS funktioniert) und schreibt
-// cert.pem/key.pem nach dir.
+// genSelfSignedCert creates a self-signed certificate for
+// 127.0.0.1/localhost (mkcert style: IsCA, so it works as its own
+// trust anchor in NODE_EXTRA_CA_CERTS) and writes cert.pem/key.pem
+// to dir.
 func genSelfSignedCert(t *testing.T, dir string) (certPath string) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -66,7 +66,7 @@ func genSelfSignedCert(t *testing.T, dir string) (certPath string) {
 	}
 	_ = keyOut.Close()
 
-	// Container-User muss lesen können (nur Test-Material).
+	// The container user must be able to read it (test material only).
 	_ = os.Chmod(certPath, 0o644)
 	_ = os.Chmod(filepath.Join(dir, "key.pem"), 0o644)
 	return certPath

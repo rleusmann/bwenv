@@ -2,10 +2,10 @@
 
 package credstore
 
-// stubStore ist die Implementierung für Plattformen ohne Touch ID.
+// stubStore is the implementation for platforms without Touch ID.
 type stubStore struct{}
 
-// New liefert den plattformspezifischen Store.
+// New returns the platform-specific store.
 func New() Store { return stubStore{} }
 
 func (stubStore) Available() bool                 { return false }

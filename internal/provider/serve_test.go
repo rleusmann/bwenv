@@ -11,7 +11,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// Als Fake-`bw serve` laufen, wenn wir als Subprozess gestartet wurden.
+	// Act as a fake `bw serve` when started as a subprocess.
 	if os.Getenv("BWENV_FAKE_BW") == "1" {
 		runFakeBwServeProcess()
 		return
@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// runFakeBwServeProcess emuliert `bw serve --hostname H --port P` im Testbinary.
+// runFakeBwServeProcess emulates `bw serve --hostname H --port P` in the test binary.
 func runFakeBwServeProcess() {
 	var host, port string
 	args := os.Args[1:]
@@ -34,10 +34,10 @@ func runFakeBwServeProcess() {
 		}
 	}
 	if host == "" || port == "" {
-		fmt.Fprintln(os.Stderr, "fake bw: --hostname/--port fehlen")
+		fmt.Fprintln(os.Stderr, "fake bw: --hostname/--port missing")
 		os.Exit(2)
 	}
-	// Readiness-Verzögerung simulieren.
+	// Simulate a readiness delay.
 	time.Sleep(150 * time.Millisecond)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func TestStartServeLifecycle(t *testing.T) {
 
 	st, err := s.Client().Status(ctx)
 	if err != nil {
-		t.Fatalf("Status gegen gestarteten Serve: %v", err)
+		t.Fatalf("Status against started serve: %v", err)
 	}
 	if st != StatusLocked {
 		t.Fatalf("Status = %q, want %q", st, StatusLocked)
@@ -79,9 +79,9 @@ func TestStartServeLifecycle(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	// Nach Close darf der Server nicht mehr erreichbar sein.
+	// After Close, the server must no longer be reachable.
 	if err := s.Client().HealthCheck(ctx); err == nil {
-		t.Fatal("HealthCheck nach Close: Fehler erwartet, Server läuft noch")
+		t.Fatal("HealthCheck after Close: expected error, server is still running")
 	}
 }
 
@@ -94,6 +94,6 @@ func TestStartServeFailsWhenProcessDies(t *testing.T) {
 		Env:    os.Environ(),
 	})
 	if err == nil {
-		t.Fatal("StartServe mit sofort sterbendem Prozess: Fehler erwartet, bekam nil")
+		t.Fatal("StartServe with a process that dies immediately: expected error, got nil")
 	}
 }
