@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 
 	"golang.org/x/crypto/hkdf"
@@ -28,7 +27,7 @@ import (
 
 const kdfIterations = 600_000
 
-// registerAccount legt einen Account per /identity/register an —
+// registerAccount legt einen Account per /identity/accounts/register an —
 // mit derselben Krypto, die der Bitwarden-Client verwendet:
 // masterKey = PBKDF2(pw, email), Auth-Hash = PBKDF2(masterKey, pw, 1),
 // Sym-Key (64 B) verschlüsselt mit HKDF-gestrecktem masterKey (EncString Typ 2),
@@ -72,43 +71,52 @@ func registerAccount(serverURL, email, password string) error {
 		return err
 	}
 
-	payload := map[string]any{
-		"email":              email,
-		"name":               "bwenv integration",
-		"masterPasswordHash": base64.StdEncoding.EncodeToString(authHash),
-		"masterPasswordHint": nil,
-		"key":                protectedSymKey,
-		"kdf":                0, // PBKDF2-SHA256
-		"kdfIterations":      kdfIterations,
-		"keys": map[string]any{
-			"publicKey":           base64.StdEncoding.EncodeToString(pubDER),
-			"encryptedPrivateKey": encPrivKey,
-		},
-	}
-	body, err := json.Marshal(payload)
+	// Zweistufig (alleiniger Weg seit Vaultwarden 1.38): ohne SMTP liefert
+	// der erste Schritt das Verifikations-Token direkt zurück.
+	token, err := postJSON(serverURL+"/identity/accounts/register/send-verification-email", map[string]any{
+		"email":                  email,
+		"name":                   "bwenv integration",
+		"receiveMarketingEmails": false,
+	})
 	if err != nil {
 		return err
 	}
 
-	// Endpunkt variiert je nach Vaultwarden-Version.
-	var lastErr error
-	for _, path := range []string{"/identity/accounts/register", "/api/accounts/register"} {
-		resp, err := insecureClient.Post(serverURL+path, "application/json", bytes.NewReader(body))
-		if err != nil {
-			return err
-		}
-		status := resp.StatusCode
-		msg, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if status/100 == 2 {
-			return nil
-		}
-		lastErr = fmt.Errorf("register %s: HTTP %d: %.300s", path, status, msg)
-		if status != http.StatusNotFound {
-			break
-		}
+	_, err = postJSON(serverURL+"/identity/accounts/register/finish", map[string]any{
+		"email":                  email,
+		"emailVerificationToken": strings.Trim(strings.TrimSpace(token), `"`), // Klartext oder JSON-String
+		"masterPasswordHash":     base64.StdEncoding.EncodeToString(authHash),
+		"masterPasswordHint":     nil,
+		"userSymmetricKey":       protectedSymKey,
+		"kdf":                    0, // PBKDF2-SHA256
+		"kdfIterations":          kdfIterations,
+		"userAsymmetricKeys": map[string]any{
+			"publicKey":           base64.StdEncoding.EncodeToString(pubDER),
+			"encryptedPrivateKey": encPrivKey,
+		},
+	})
+	return err
+}
+
+// postJSON schickt payload als JSON und liefert den Antwort-Body.
+func postJSON(url string, payload any) (string, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
 	}
-	return lastErr
+	resp, err := insecureClient.Post(url, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	msg, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode/100 != 2 {
+		return "", fmt.Errorf("POST %s: HTTP %d: %.300s", url, resp.StatusCode, msg)
+	}
+	return string(msg), nil
 }
 
 func hkdfExpand(key []byte, info string, length int) ([]byte, error) {

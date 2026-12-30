@@ -20,9 +20,10 @@ type ServeOptions struct {
 
 // Serve ist ein laufender, von bwenv verwalteter `bw serve`-Prozess.
 type Serve struct {
-	cmd    *exec.Cmd
-	client *Client
-	done   chan error
+	cmd     *exec.Cmd
+	client  *Client
+	done    chan struct{} // geschlossen, sobald der Prozess beendet ist
+	waitErr error         // Ergebnis von cmd.Wait; erst nach done lesen
 }
 
 // StartServe startet `bw serve` auf 127.0.0.1 mit ephemerem Port und wartet,
@@ -52,9 +53,12 @@ func StartServe(ctx context.Context, opts ServeOptions) (*Serve, error) {
 	s := &Serve{
 		cmd:    cmd,
 		client: NewClient("http://127.0.0.1:" + strconv.Itoa(port)),
-		done:   make(chan error, 1),
+		done:   make(chan struct{}),
 	}
-	go func() { s.done <- cmd.Wait() }()
+	go func() {
+		s.waitErr = cmd.Wait()
+		close(s.done)
+	}()
 
 	if err := s.waitReady(ctx, opts.Ready); err != nil {
 		_ = s.Close()
@@ -93,9 +97,8 @@ func (s *Serve) waitReady(ctx context.Context, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		select {
-		case err := <-s.done:
-			s.done <- err // für Close wieder bereitstellen
-			return fmt.Errorf("bw serve unerwartet beendet: %v", err)
+		case <-s.done:
+			return fmt.Errorf("bw serve unerwartet beendet: %v", s.waitErr)
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
